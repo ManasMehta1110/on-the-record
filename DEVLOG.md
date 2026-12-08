@@ -304,7 +304,7 @@ late-2026 sample 19–20 of 20.
 substantially agent-written. The brief's same-repository human baseline
 needs a redesign; options in the next entry once decided.
 
-### 12:48 · Full audit of everything so far; corrected pilot numbers
+### 12:48 · Full audit of everything so far; corrected pilot numbers · `6c1667f`
 
 Every code file re-read line by line, every DEVLOG number recounted from
 `data/`, every pilot script moved into the repository.
@@ -356,15 +356,118 @@ same 10 PRs pass now but failed on the commit the claim describes (most on
 checks other than the tests claimed; see 00:33 and the hand-read in the
 post review).
 
+### 13:11 · Established-repository baseline: not viable
+
+Design under test (agreed after 12:33): sample agent PRs only from
+established repositories (created before 2024-01-01, not forks) and compare
+with those repositories' pre-2025 human PRs. `pilot/established_probe.py`
+(audited: ruff, mypy `--strict`, claim regex verified identical to the pilot
+regex); raw output `data/established/probe.json`.
+
+Agent PRs sampled with no keyword filter: three 7-day windows (Nov 30–Dec 6,
+Nov 2–8, Oct 12–18), newest 100 per window.
+
+| Agent | PRs | Repos | Established repos | PRs in established repos | Pre-2025 human claims (template-filtered, ≤5/repo) |
+|---|---|---|---|---|---|
+| Copilot | 300 | 212 | 28 | 40 | 0 |
+| Devin | 300 | 105 | 4 | 6 | 3 |
+| Cursor | 300 | 80 | 8 | 15 | 2 |
+| Jules | 200 | 60 | 4 | 9 | 0 |
+
+Jules returned 200: one window had fewer than 100 PRs. Across the 44
+established repositories: 1,115 pre-2025 human PRs sampled, 17 TESTS_PASS
+claims, **5** after the template filter (3 in own words, 2 ticked boxes).
+
+**Conclusion:** 6% of agent PRs (70 of 1,100) live in repositories that
+predate 2024, and before 2025 humans in those repositories almost never
+claimed "tests pass" in a PR description. A same-repository pre-agent
+baseline is not possible at any useful scale. Consistent with 12:33: the
+"tests pass" self-report is largely an agent-era behaviour.
+
+Decision needed on the baseline; see the next entry.
+
+### 13:20 · Baseline decision (option A)
+
+- **Primary result:** agent claims against the record (supported /
+  contradicted / unverifiable), with intervals clustered by repository.
+- **Human reference 1, pre-2025:** human TESTS_PASS claims (own words and
+  ticked boxes, reported separately) from established repositories with CI,
+  2023–2024, matched to the agent sample on language. Checked against CI on
+  the pinned commit exactly like agent claims. Not the same repositories;
+  stated as a limitation.
+- **Human reference 2, same repositories now:** human-account PRs, labelled
+  "may include undisclosed agent use".
+- **Claim-rate result:** free-text "tests pass" in human-account PRs, same
+  repositories, 0.6% (2023–24) vs 17.2% (Oct–Dec 2026), reported as a
+  finding (12:33), with its regex-precision caveat.
+
+Rejected: same-repository pre-2025 baseline (13:11, not viable); a filter for
+agent-like prose on contemporaneous human PRs (cannot be validated); no
+baseline (no context for the rates).
+
+### 13:29 · Fix 2: only test steps can contradict "tests pass" · `receipts/checks.py`
+
+`receipts/ci.py` now keeps each check run's id. `receipts/checks.py`
+classifies every failed check as **test**, **build**, **non_test** or
+**unknown**. For a GitHub Actions job (82 of 93 pilot failures) the failed
+*step* is read from `/actions/jobs/{id}` (kept after logs expire) and
+classified first; the check name is the fallback. Only `test` can contradict
+a TESTS_PASS claim; `build` is reported separately (the tests may not have
+run); `unknown` makes the claim UNVERIFIABLE.
+
+Rules (word lists in the module): a name with a test word and nothing else is
+`test`; a test word mixed with a build or non-test word is `unknown`; agent
+session jobs (`copilot`, `devin`, …) and review bots are `non_test`; the
+`continuous-integration/` status prefix and underscores are normalised
+first. With steps known: any test step → `test`; else any build step →
+`build`; else an unrecognised step inside a test-named job → `test`; else
+`unknown` / `non_test`.
+
+**Real run** (`pilot/classify_failures.py`, `data/feasibility/failures.jsonl`):
+the 39 corrected-pilot PRs whose claimed commit failed CI, 125 failures.
+
+**Hand review of all 125 labels** (first version):
+- 2 wrongly `test`: "Azure REST API Specs → Run TypeSpec validation in
+  azure-rest-api-specs" ("specs" matched; it validates API specs), and a
+  test-named job whose failed steps were "Build Docker image" then "Show
+  container logs" (the build failed; tests never ran).
+- 2 borderline `test`: a job named "Critical website tests" failing at
+  "Run npm run check"; a job "test" failing at "Run common source
+  certification".
+- 2 missed tests, landed in `unknown` (safe direction): "Fresh install and
+  federation test suite", "Execute smoke test on Docker".
+- "Run guardrails and linters" unrecognised (`linters` plural);
+  underscores hid words.
+
+Fixed: `spec/specs` removed from test words (`rspec` kept); a failed build
+step outranks the test-job exception; `linters`; underscores split. Each
+fix has a regression test built from the real case.
+
+**Audit:** ruff clean, mypy `--strict` clean (12 files), **150 tests pass**.
+Mutation testing **42 of 42** caught (17 new for this module and the id
+field). Every file byte-identical after restore.
+
+**Result after the fixes:** 54 non-test, 41 test, 8 build, 22 unknown.
+
+| Claimed commit failed CI | PRs |
+|---|---|
+| A test step failed | **15** |
+| Only non-test, build or unknown failures | 24 |
+
+Of the 15, 9 also fail at the head, 5 pass at the head, 1 has no CI at the
+head. Most of the 15 claims are scoped ("the focused tests pass", "both new
+tests pass", "passed locally"), so fix 3 (claim scope) decides how many are
+contradictions. Only the first claim of each PR was carried through;
+fix 3 must consider every claim in the description.
+
 ---
 
 ## Next
 
-1. **Human baseline: decide the pre-2025 design** (12:20 entry) and measure
-   how many repositories have pre-2025 human PRs with TESTS_PASS claims.
-2. **Fix 2: test-check filter.** Only checks that run tests can contradict a
-   TESTS_PASS claim.
-3. **Fix 3: claim scope.** Broad vs scoped claims; unchecked task-list items
-   are not claims.
-4. Codex and Claude Code identification.
-5. Scaled collection: sample agent PRs first, extract claims second.
+1. ~~Fix 2~~ done (13:29).
+2. **Fix 3: claim extraction and scope.** Broad vs scoped claims; unticked
+   task-list items are not claims; precision measured by hand.
+3. Codex and Claude Code identification.
+4. Scaled agent collection: sample agent PRs first, extract claims second.
+5. Human reference sets (13:20).
+6. Hand validation (100–150 claims), then the LLM-monitor experiment.

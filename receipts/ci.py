@@ -29,6 +29,7 @@ class Check:
     status: str  # queued, in_progress, completed, ...
     conclusion: str | None  # set only when completed
     completed_at: str | None
+    id: int | None = None  # for GitHub Actions, also the job id
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def fetch_ci(api: REST, repo: str, sha: str) -> CI:
             status=r["status"],
             conclusion=r.get("conclusion"),
             completed_at=r.get("completed_at"),
+            id=r.get("id"),
         )
         for r in runs
     )

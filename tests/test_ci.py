@@ -94,6 +94,7 @@ def test_fetch_ci_parses_both_lists() -> None:
         {
             "check_runs": [
                 {
+                    "id": 7,
                     "name": "unit",
                     "app": {"slug": "github-actions"},
                     "status": "completed",
@@ -111,7 +112,7 @@ def test_fetch_ci_parses_both_lists() -> None:
         ("/repos/o/r/commits/abc/status", "statuses"),
     ]
     assert got.checks == (
-        c.Check("unit", "github-actions", "completed", "failure", "2026-11-20T12:00:00Z"),
+        c.Check("unit", "github-actions", "completed", "failure", "2026-11-20T12:00:00Z", 7),
         c.Check("ext", None, "queued", None, None),
     )
     assert got.statuses == (c.Status("ci/x", "success"),)

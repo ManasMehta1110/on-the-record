@@ -1,0 +1,31 @@
+# Secrets: tokens live only in .env, never in the repo.
+.env
+.env.*
+!.env.example
+
+# Python build artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environment and tool caches
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Collected raw data; published separately as the HF dataset.
+data/
+*.log
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local working notes; not part of the project.
+CLAUDE.md
+POSTS.md

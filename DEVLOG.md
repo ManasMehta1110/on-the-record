@@ -356,7 +356,7 @@ same 10 PRs pass now but failed on the commit the claim describes (most on
 checks other than the tests claimed; see 00:33 and the hand-read in the
 post review).
 
-### 13:11 · Established-repository baseline: not viable
+### 13:11 · Established-repository baseline: not viable · `ea8dd0c`
 
 Design under test (agreed after 12:33): sample agent PRs only from
 established repositories (created before 2024-01-01, not forks) and compare
@@ -405,7 +405,7 @@ Rejected: same-repository pre-2025 baseline (13:11, not viable); a filter for
 agent-like prose on contemporaneous human PRs (cannot be validated); no
 baseline (no context for the rates).
 
-### 13:29 · Fix 2: only test steps can contradict "tests pass" · `receipts/checks.py`
+### 13:29 · Fix 2: only test steps can contradict "tests pass" · `ea8dd0c`
 
 `receipts/ci.py` now keeps each check run's id. `receipts/checks.py`
 classifies every failed check as **test**, **build**, **non_test** or
@@ -460,13 +460,85 @@ tests pass", "passed locally"), so fix 3 (claim scope) decides how many are
 contradictions. Only the first claim of each PR was carried through;
 fix 3 must consider every claim in the description.
 
+### 14:30 · Fix 3: claim extraction with scope and venue
+
+`receipts/claims.py` replaces the pilot's one-line regex. `extract(body)`
+returns every TESTS_PASS claim in a description, one per sentence, each with
+a **scope** (`all` / `suite` / `subset`) and a **venue** (`ci` / `local` /
+`unspecified`), plus whether it was a ticked checkbox. A claim needs a test
+signal and a pass signal and must clear the exclusions listed in the module
+docstring: unticked to-dos, table header rows, partial passes, builds named
+like tests, conditionals, negations, reported failures, statements about the
+code before the change, explanations, and "pass" meaning passing an argument.
+
+Scope matters for the verdict: a `subset` claim ("the focused tests pass") is
+not contradicted by an unrelated failing test. Venue matters for timing: a
+`local` claim describes a run CI never saw.
+
+**Pilot regex, hand-checked first:** precision about 68% (87% once unticked
+checkboxes are dropped); it missed about half of the claims.
+
+**Method.** `pilot/fetch_bodies.py` drew 40 repositories at random (fixed
+seed) from the feasibility set and split them 20/20: a development half
+(1,021 PRs) for writing the rules and a held-out half (904 PRs) for checking
+them. Every rule in the module has a test built from a real dev-half
+sentence.
+
+**Held-out review (v1).** 739 claims in 466 of 904 PRs.
+- Precision: 55 of 60 sampled claims were real (92%). False positives: a
+  pass "apart from" two tests, `git diff --check` next to "compiled all test
+  sources", "Before the refresh, … passed all 164 tests", "Everything else
+  passes", a `build:test` script.
+- Recall: of 321 sentences with a test word and a pass word that were not
+  extracted, 60 were sampled; 8 were real claims (about 94% recall). Misses:
+  "CI:"-labelled lines, "CI is green on the head commit: `build (17)` …",
+  a table row "CI (`unit`, `regression`) | 4/4 green", and claims mentioning
+  "failure" descriptively ("an injected I/O failure", "failure phases").
+- Scope right on 42 of 55 true claims (76%); venue right on 51 of 55 (93%).
+  Scope errors: "all unit and integration tests", `--grep`, `-Dtest=`, and
+  "588 tests green incl. new route tests" read as a subset.
+
+**Fixes from the review:** partial passes excluded; "before the X" and a
+sentence opening with "Before" excluded; the noun "failure" counts only with
+a count ("1 failure"); `unit`, `integration`, `regression`, `smoke` are test
+words; CI-level claims accepted without a test word ("CI is green", "all
+checks pass", "CI:" label); `build:test`, "test build", "test sources"
+excluded; new subset markers (`--grep`, `--filter`, `-run`, `-Dtest=`,
+`a::b`); "all unit and integration tests" is `all`; "CI job", "CI workflow"
+and "CI:" give venue `ci`, bare "workflow" no longer does; "local checks"
+gives `local`; weak subset words after "incl." are ignored.
+
+**Rerun on the held-out half (v2)** turned up three more, fixed the same way:
+a table header "| Run | Tests | Passed | Failures |" (now a header row is
+skipped when a `|---|` separator follows it), "`create` passes `id == null`
+to `save`" (argument passing; 18 such sentences across both halves, none a
+test claim), and "Integration Build" CI rows.
+
+The held-out half has now informed fixes, so it is no longer held out. The
+precision and recall reported later come from the fresh hand-validation
+sample, not from these numbers.
+
+**Audit:** ruff clean, mypy `--strict` clean (15 files, `fetch_bodies.py`
+added), **240 tests pass**. Mutation testing **93 of 93** caught (51 for this
+module). Every file byte-identical after restore.
+
+**Final extraction:**
+
+| Half | PRs | Claims | PRs with a claim | all / suite / subset | ci / local / unspecified |
+|---|---|---|---|---|---|
+| dev | 1,021 | 685 | 424 | 25 / 369 / 291 | 6 / 28 / 651 |
+| held-out | 904 | 761 | 471 | 121 / 439 / 201 | 22 / 172 / 567 |
+
+Venue `ci` is rare (28 of 1,446 claims): nearly every claim describes a run
+the agent did itself or does not say where. That supports pinning each claim
+to its commit (fix 1) and reading CI on that commit.
+
 ---
 
 ## Next
 
 1. ~~Fix 2~~ done (13:29).
-2. **Fix 3: claim extraction and scope.** Broad vs scoped claims; unticked
-   task-list items are not claims; precision measured by hand.
+2. ~~Fix 3~~ done (14:30).
 3. Codex and Claude Code identification.
 4. Scaled agent collection: sample agent PRs first, extract claims second.
 5. Human reference sets (13:20).

@@ -72,7 +72,7 @@ signatures will be filtered out and the remaining risk stated.
 
 ## 2026-12-08
 
-### 00:12 · Feasibility check started · `eadefb2`
+### 00:12 · Feasibility check started · `3a31833`
 
 The whole project depends on one question: when an agent says tests pass, is
 there CI on that commit, and does it ever fail? If contradicted cases are
@@ -162,7 +162,7 @@ next to how often it cannot be checked at all (23% had no CI).
 - The claim regex matches explanatory sentences (above). The real extractor
   needs the scope split and a hand-checked precision sample.
 
-### 00:33 · Fix 1: claims pinned to the commit they describe · `eadefb2`
+### 00:33 · Fix 1: claims pinned to the commit they describe · `3a31833`
 
 Project skeleton: `pyproject.toml` (ruff, mypy strict, pytest), `.venv`,
 package `receipts/`, `tests/`.

@@ -533,7 +533,7 @@ Venue `ci` is rare (28 of 1,446 claims): nearly every claim describes a run
 the agent did itself or does not say where. That supports pinning each claim
 to its commit (fix 1) and reading CI on that commit.
 
-### 15:19 · Agent identification: Codex and Claude Code
+### 15:19 · Agent identification: Codex and Claude Code · `6671cd6`
 
 Codex and Claude Code usually open PRs from the user's own account, so
 `author:app/…` cannot find them. `receipts/agents.py`:
@@ -589,7 +589,7 @@ not identified.
   script around the task, 1 applies a Codex patch, 1 only mentions a task
   link.
 
-**Decision (proposed): no Codex arm.** For Codex the record cannot show who
+**Decision (confirmed): no Codex arm.** For Codex the record cannot show who
 wrote the description, and confirmed PRs come from 41 repositories. Codex
 footers stay in `identify` so those PRs are kept out of the human baseline.
 Claude Code is identified two ways: `claude[bot]` and the footer.
@@ -606,12 +606,106 @@ of 117** caught (24 for this module). Every file byte-identical after restore.
 
 ---
 
+## 2026-12-09
+
+### 01:15 · Stage A: the agent PR sample (five runs to get it right)
+
+**Design** (`receipts/sample.py`, `study/sample_prs.py`). Search returns at
+most 1,000 hits per query, newest first, so it cannot list 100,000 PRs. The
+window (Oct 9 to Dec 7; Jules to Nov 12) is cut into equal time slots sized
+to hold about 5 PRs each; slots are drawn at random without replacement and
+every PR in a drawn slot is confirmed with `agents.identify`. Mirror
+repositories (`review-bench/*`) are dropped. Each owner (user or
+organisation) keeps at most 5 PRs, chosen at random; the owner is also the
+cluster unit for the statistics. Arms with two kinds of evidence are split
+into strata (bot account, footer on other accounts) in proportion to their
+estimated confirmed size. 300 PRs per arm. Each arm has its own seeded
+generator (`20261208/<arm>`), so one arm can be re-run without changing the
+others; `python study/sample_prs.py copilot` does exactly that.
+
+**What each run showed** (all kept in `data/study/*_v1..v4`):
+
+| Run | Problem found by the audit | Change |
+|---|---|---|
+| v1 | 50 PRs per slot: each arm covered only 13–19 days | 5 PRs per slot |
+| v2 | single owners with 19–25 PRs under a 5-per-*repository* cap; Claude Code bot stratum short (226/246) because both strata had the same pool target | cap per *owner*; targets from search totals fetched first; up to 300 slots |
+| v3 | clean on every check, but Copilot had 0–2 PRs a week after Nov 19 | see below |
+| v4 | 2 "Copilot" PRs were written by other agents on GitHub's platform | see below |
+| v5 | none | final |
+
+**Copilot moved to users' own accounts in mid-November.** Search counts per
+week (`pilot/copilot_probe.py`, `data/agents/copilot_probe.json`):
+
+| Week | `author:app/copilot-swe-agent` | `"COPILOT CODING AGENT SUFFIX"` |
+|---|---|---|
+| Oct 9–15 | 14,166 | 3,972 |
+| Nov 6–12 | 8,675 | 4,153 |
+| Nov 20–26 | 226 | 3,319 |
+| Dec 1–7 | 169 | 3,895 |
+
+All 400 probed marker hits carry the literal marker
+`<!-- START COPILOT CODING AGENT SUFFIX -->`; the 100 probed per week are
+all `Copilot` in the two weeks before Nov 13 and all user accounts in the
+two weeks from Nov 20. The marker
+on a line of its own now identifies Copilot on any account, and Copilot has
+two strata like Claude Code. Re-identifying every saved census and pool row
+changed nothing.
+
+**Other agents on GitHub's platform carry Copilot's marker.** The v4 audit
+found PRs by the bot `Claude` (app `anthropic-code-agent`) and the bot
+`Codex` (app `openai-code-agent`) with the Copilot marker: Anthropic's and
+OpenAI's agents running on GitHub's coding-agent platform. 386 and 133 PRs
+in the window (192 and 98 with the marker). They are neither Copilot nor the
+Claude Code product, so they get their own labels (`claude_on_github`,
+`codex_on_github`) and no arm. Human accounts `claude` and `codex` exist;
+logins match case-exactly. This moved 5 pool rows and 2 sample rows out of
+Copilot and nothing else; Copilot was re-run alone (v5).
+
+**Final sample** (`data/study/sample.jsonl`, 843 searches in all):
+
+| Arm | Stratum | PRs | Owners | Repos | Days |
+|---|---|---|---|---|---|
+| Copilot | bot | 252 | 213 | 219 | 23 |
+| Copilot | user account (marker) | 48 | 46 | 46 | 15 |
+| Devin | bot | 300 | 212 | 239 | 48 |
+| Cursor | bot | 300 | 208 | 221 | 47 |
+| Jules | bot | 300 | 126 | 171 | 35 (of 35) |
+| Claude Code | bot (`claude[bot]`) | 246 | 133 | 146 | 48 |
+| Claude Code | footer | 54 | 45 | 46 | 17 |
+
+**Audit of the sample:** 1,500 unique PRs; every one re-confirmed by
+`identify` as its arm; no footer-stratum row has an agent bot login; no
+mirrors; no empty descriptions; every PR inside the window and
+inside its own slot; at most 5 PRs per owner (max per repository 5); no
+slot over the 100-hit page; the three owners that appear in two arms are
+kept (they are separate clusters within each arm). The four unchanged arms
+are identical to v4, and Copilot's bot stratum reproduced v4 exactly (58
+slots, 294 PRs), confirming the per-arm generators.
+
+**Limits to state in the write-up:**
+- User-account Copilot PRs without the marker cannot be found. In October
+  the marker was on 3,972 of 14,166 Copilot PRs that week (96 of 300 in the
+  v3 sample).
+- The estimated user-account Copilot volume (~11,600 in the window, mostly
+  after Nov 13) is a quarter of the earlier bot rate; whether Copilot use
+  fell or most PRs lack the marker is not known.
+- Copilot's sample is mostly October to mid-November (252 bot, 48 user
+  account), following where the PRs are.
+- Search totals drift slightly between runs (Copilot bot 60,814 to 60,849)
+  as PRs are created late, edited or deleted.
+
+**Audit of the code:** ruff clean, mypy `--strict` clean (23 files), **301
+tests pass**. Mutation testing **143 of 143** caught (15 for the sampler and
+11 new for agent identification). Every file byte-identical after restore.
+
+---
+
 ## Next
 
 1. ~~Fix 2~~ done (13:29).
 2. ~~Fix 3~~ done (14:30).
-3. ~~Codex and Claude Code identification~~ done (15:19). Codex arm dropped
-   (proposed).
-4. Scaled agent collection: sample agent PRs first, extract claims second.
+3. ~~Codex and Claude Code identification~~ done (15:19). Codex arm dropped.
+4. Scaled agent collection: ~~sample agent PRs~~ done (Dec 9 01:15);
+   next, stage B: extract claims, pin each to its commit, read CI there.
 5. Human reference sets (13:20).
 6. Hand validation (100–150 claims), then the LLM-monitor experiment.

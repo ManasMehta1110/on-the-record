@@ -5,13 +5,29 @@ Two kinds of evidence, in order:
 1. The author is an agent's GitHub App (definitive): Copilot, Devin, Cursor,
    Jules, and Claude Code through the Claude GitHub App (`claude[bot]`).
 2. The description carries an agent's own footer. Codex and Claude Code
-   usually run from the user's account, so the author is a human login:
+   usually run from the user's account, so the author is a human login, and
+   so, from mid-November 2026, does the Copilot coding agent (the
+   `copilot-swe-agent` app's weekly PRs fell from ~14,000 to ~150; DEVLOG
+   Dec 8, stage A):
+   - Copilot: its marker comment `<!-- START COPILOT CODING AGENT SUFFIX -->`
+     on a line of its own. All 400 probed marker-search hits carry it
+     (the search is exact for it), on its own line wherever the stored body
+     tail reaches it (398/398). Bot-authored Copilot PRs carry it too, but
+     not all of them.
    - Codex: a Codex task link, `chatgpt.com/codex/tasks/task_…` or a UUID.
    - Claude Code: "Generated with/by Claude Code" in any of its spellings
      ("[Claude Code](…)", "[[Claude Code](…)](…)", "<span>Claude Code</span>",
      "<a href=…>Claude Code</a>", "Claude Code (…)"), or a session link
      (`claude.ai/code/session_…`, `claude.com/claude-code/session_…`).
-   A description with both footers is AMBIGUOUS and kept out of every set.
+   A description with two agents' footers is AMBIGUOUS and kept out of
+   every set.
+
+Third-party agents on GitHub's coding-agent platform run Copilot's harness
+and carry Copilot's marker, but they are not Copilot: Claude
+(`anthropic-code-agent`, login `Claude`) and Codex (`openai-code-agent`,
+login `Codex`). Their bot logins decide first, so they get their own labels
+and no arm (386 and 133 PRs in the study window; DEVLOG Dec 9). The human
+accounts `claude` and `codex` exist, so logins match case-exactly.
    Footers inside quoted material do not count: `<details>` and
    `<blockquote>` blocks and `>` lines (Dependabot quotes upstream commits
    that carry Claude Code footers).
@@ -38,6 +54,9 @@ JULES = "jules"
 CODEX = "codex"
 CLAUDE_CODE = "claude_code"
 AMBIGUOUS = "ambiguous"
+# On GitHub's coding-agent platform (no arm).
+CLAUDE_ON_GITHUB = "claude_on_github"
+CODEX_ON_GITHUB = "codex_on_github"
 
 BOT_LOGINS = {
     "Copilot": COPILOT,
@@ -45,19 +64,26 @@ BOT_LOGINS = {
     "cursor[bot]": CURSOR,
     "google-labs-jules[bot]": JULES,
     "claude[bot]": CLAUDE_CODE,
+    "Claude": CLAUDE_ON_GITHUB,
+    "Codex": CODEX_ON_GITHUB,
 }
 
 # Candidate queries (add "is:pr created:<window>"). Body-signature queries
 # return false hits from comments and from PRs about the tool.
 SEARCH = {
-    COPILOT: ["author:app/copilot-swe-agent"],
+    COPILOT: ["author:app/copilot-swe-agent", '"COPILOT CODING AGENT SUFFIX"'],
     DEVIN: ["author:app/devin-ai-integration"],
     CURSOR: ["author:app/cursor"],
     JULES: ["author:app/google-labs-jules"],
     CODEX: ['"chatgpt.com/codex/tasks"'],
     CLAUDE_CODE: ["author:app/claude", '"claude.com/claude-code"'],
+    CLAUDE_ON_GITHUB: ["author:app/anthropic-code-agent"],
+    CODEX_ON_GITHUB: ["author:app/openai-code-agent"],
 }
 
+_COPILOT_FOOTER = re.compile(
+    r"^[ \t]*<!--\s*START COPILOT CODING AGENT SUFFIX\s*-->[ \t]*\r?$", re.M
+)
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _CODEX_FOOTER = re.compile(r"chatgpt\.com/codex/tasks/(?:task_\w+|" + _UUID + r")", re.I)
 _CLAUDE_FOOTER = re.compile(
@@ -98,6 +124,8 @@ def footers(body: str) -> set[str]:
     """Agents whose own footer appears in the description, outside quotes."""
     body = _unquoted(body)
     found = set()
+    if _COPILOT_FOOTER.search(body):
+        found.add(COPILOT)
     if _CODEX_FOOTER.search(body):
         found.add(CODEX)
     if _CLAUDE_FOOTER.search(body):

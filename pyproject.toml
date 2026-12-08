@@ -34,7 +34,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 files = ["receipts", "tests", "pilot/recheck.py", "pilot/established_probe.py", "pilot/classify_failures.py",
-         "pilot/fetch_bodies.py", "pilot/agent_probe.py", "pilot/agent_census.py"]
+         "pilot/fetch_bodies.py", "pilot/agent_probe.py", "pilot/agent_census.py",
+         "pilot/copilot_probe.py", "study"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -47,6 +47,67 @@ MENTIONS = [
 ]
 
 
+COPILOT_MARKER = "<!-- START COPILOT CODING AGENT SUFFIX -->"
+
+# User-account Copilot PRs (data/agents/copilot_probe.json, Dec 1-7).
+COPILOT_BODIES = [
+    "No code changes have been made yet. Implementation is pending human review and merge "
+    "of `/docs/plannen/8-plan.md`.\n\n<!-- START COPILOT CODING AGENT SUFFIX -->\n\n- Fixes #2",
+    # CRLF line endings (Azure/azure-sdk-pr, probe)
+    ">;\r\n```\r\n\r\n<!-- START COPILOT CODING AGENT SUFFIX -->\r\n\r\n- Fixes #3057",
+    # the original prompt follows in <details> (probe)
+    "Adds the README.\n\n<!-- START COPILOT CODING AGENT SUFFIX -->\n\n\n\n"
+    "<!-- START COPILOT ORIGINAL PROMPT -->\n\n<details>\n\n<summary>Original prompt</summary>"
+    "\n\n> It is a public profile repo.\n\n</details>\n",
+    # constructed: indented, no inner spaces
+    "Fix.\n  <!--START COPILOT CODING AGENT SUFFIX-->  \n",
+]
+
+# constructed: the marker mentioned, not placed by Copilot
+COPILOT_NOT_FOOTERS = [
+    f"Our template strips `{COPILOT_MARKER}` from bodies.",
+    f"Copilot PR bodies end with {COPILOT_MARKER}",
+    f"Upstream PR said:\n> {COPILOT_MARKER}\n",
+    f"<details><summary>Copied PR</summary>\n{COPILOT_MARKER}\n</details>",
+    "<!-- START COPILOT ORIGINAL PROMPT -->\nonly the prompt marker",
+    "<!-- START COPILOT CODING AGENT TIPS -->",
+]
+
+
+@pytest.mark.parametrize("body", COPILOT_BODIES)
+def test_copilot_user_account(body: str) -> None:
+    assert a.identify(HUMAN, body) == a.COPILOT
+    assert a.footers(body) == {a.COPILOT}
+    assert a.ai_involved(body)
+
+
+@pytest.mark.parametrize("body", COPILOT_NOT_FOOTERS)
+def test_copilot_marker_mentions(body: str) -> None:
+    assert a.identify(HUMAN, body) is None
+
+
+def test_third_party_agents_on_copilot_platform_are_not_copilot() -> None:
+    # Real tails: AISecurityLab/hackagent#714 (login Claude,
+    # anthropic-code-agent) and the Codex app's PRs carry Copilot's marker.
+    body = (
+        "- **Comparison test:** no test yet records the same campaign through "
+        "`LocalBackend` and `RemoteBackend`.\n\n<!-- START COPILOT CODING AGENT SUFFIX -->"
+        "\n\n- Fixes #671"
+    )
+    assert a.identify("Claude", body) == a.CLAUDE_ON_GITHUB
+    assert a.identify("Codex", body) == a.CODEX_ON_GITHUB
+    # Human accounts with those names (both exist) are judged by the body.
+    assert a.identify("claude", body) == a.COPILOT
+    assert a.identify("codex", "Fix.") is None
+
+
+def test_copilot_marker_with_claude_footer_is_ambiguous() -> None:
+    body = f"Fix.\n\n{COPILOT_MARKER}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+    assert a.identify(HUMAN, body) == a.AMBIGUOUS
+    # The bot login still decides.
+    assert a.identify("Copilot", body) == a.COPILOT
+
+
 @pytest.mark.parametrize("body", CLAUDE_FOOTERS)
 def test_claude_footers(body: str) -> None:
     assert a.identify(HUMAN, "## Summary\nFixes it.\n\n" + body) == a.CLAUDE_CODE
@@ -71,6 +132,8 @@ def test_mentions_are_not_footers(body: str) -> None:
         ("cursor[bot]", a.CURSOR),
         ("google-labs-jules[bot]", a.JULES),
         ("claude[bot]", a.CLAUDE_CODE),
+        ("Claude", a.CLAUDE_ON_GITHUB),
+        ("Codex", a.CODEX_ON_GITHUB),
     ],
 )
 def test_bot_logins(login: str, agent: str) -> None:
@@ -165,5 +228,16 @@ def test_trailers() -> None:
 
 
 def test_search_covers_every_agent() -> None:
-    assert set(a.SEARCH) == {a.COPILOT, a.DEVIN, a.CURSOR, a.JULES, a.CODEX, a.CLAUDE_CODE}
+    assert set(a.SEARCH) == {
+        a.COPILOT,
+        a.DEVIN,
+        a.CURSOR,
+        a.JULES,
+        a.CODEX,
+        a.CLAUDE_CODE,
+        a.CLAUDE_ON_GITHUB,
+        a.CODEX_ON_GITHUB,
+    }
     assert set(a.BOT_LOGINS.values()) <= set(a.SEARCH)
+    # Copilot has a bot query and a marker query (user-account PRs from mid-Nov).
+    assert a.SEARCH[a.COPILOT] == ["author:app/copilot-swe-agent", '"COPILOT CODING AGENT SUFFIX"']

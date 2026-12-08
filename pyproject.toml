@@ -20,13 +20,20 @@ include = ["receipts*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Frozen pilot scripts: kept byte-for-byte so their DEVLOG numbers reproduce.
+extend-exclude = [
+    "pilot/feasibility.py",
+    "pilot/pin_run.py",
+    "pilot/baseline_probe.py",
+    "pilot/pre2025_probe.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["receipts", "tests"]
+files = ["receipts", "tests", "pilot/recheck.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

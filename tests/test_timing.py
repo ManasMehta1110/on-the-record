@@ -201,14 +201,17 @@ def edits_page(nodes: list[dict[str, Any]], cursor: str | None) -> dict[str, Any
     }
 
 
-def timeline_page(nodes: list[dict[str, Any]], cursor: str | None) -> dict[str, Any]:
+def timeline_page(
+    nodes: list[dict[str, Any]], cursor: str | None, total: int = 2
+) -> dict[str, Any]:
     return {
         "repository": {
             "pullRequest": {
+                "commits": {"totalCount": total},
                 "timelineItems": {
                     "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
                     "nodes": nodes,
-                }
+                },
             }
         }
     }
@@ -266,4 +269,17 @@ def test_fetch_history_page_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(t, "MAX_PAGES", 2)
     api = FakeAPI({"edits": [edits_page([], "E"), edits_page([], "E")], "timeline": []})
     with pytest.raises(LookupError, match="page limit"):
+        t.fetch_history(api, "o", "r", 1)
+
+
+def test_fetch_history_incomplete_commit_list() -> None:
+    api = FakeAPI(
+        {
+            "edits": [edits_page([], None)],
+            "timeline": [
+                timeline_page([commit_node("a", "2026-11-20T11:59:00Z")], None, total=300)
+            ],
+        }
+    )
+    with pytest.raises(LookupError, match="1 of 300 commits"):
         t.fetch_history(api, "o", "r", 1)

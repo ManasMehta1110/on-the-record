@@ -143,7 +143,7 @@ query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){
 
 _TIMELINE = """
 query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){
- pullRequest(number:$n){
+ pullRequest(number:$n){commits{totalCount}
   timelineItems(first:100,after:$c,itemTypes:[PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT]){
    pageInfo{hasNextPage endCursor}
    nodes{__typename
@@ -186,9 +186,12 @@ def fetch_history(api: GraphQL, owner: str, repo: str, number: int) -> History:
 
     commits: list[Commit] = []
     pushes: list[ForcePush] = []
+    total_commits = 0
     cursor = None
     for _ in range(MAX_PAGES):
-        items = _pr(api.graphql(_TIMELINE, {**base, "c": cursor}))["timelineItems"]
+        pr = _pr(api.graphql(_TIMELINE, {**base, "c": cursor}))
+        total_commits = pr["commits"]["totalCount"]
+        items = pr["timelineItems"]
         for node in items["nodes"]:
             if node["__typename"] == "PullRequestCommit":
                 c = node["commit"]
@@ -203,4 +206,8 @@ def fetch_history(api: GraphQL, owner: str, repo: str, number: int) -> History:
 
     if created_at is None:
         raise LookupError("pull request returned no creation time")
+    # GitHub caps the commits it lists on a PR (250). A partial list could
+    # be missing the commit the claim describes.
+    if len(commits) < total_commits:
+        raise LookupError(f"timeline lists {len(commits)} of {total_commits} commits")
     return History(created_at, body, tuple(versions), tuple(commits), tuple(pushes))

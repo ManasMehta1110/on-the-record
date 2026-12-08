@@ -229,11 +229,139 @@ Network and 5xx retries added, with tests.
 ("- [ ] Spell check passes") are to-dos, not claims, and the regex matched
 them. "Passed locally" claims need the scoped treatment.
 
+### 12:20 · Risk check: is there a human baseline for TESTS_PASS?
+
+Same 197 repositories as the feasibility set, PRs created Oct 9–Dec 7, the
+100 most recent PRs per repository (busy repositories are undercounted).
+Bots excluded (`type != User` or `[bot]` login); PRs from human accounts that
+carry a known agent signature (Codex task link, Claude Code footer, Devin,
+Cursor, Jules, `Co-authored-by: Copilot`) excluded. Same TESTS_PASS regex as
+the agent side; unticked task-list items set aside. Raw claims in
+`data/feasibility/baseline_claims.json` (gitignored; contains logins, never
+published).
+
+| | |
+|---|---|
+| Bot PRs (excluded) | 4,569 |
+| Human-account PRs with an agent signature (excluded) | 994 |
+| Human-account PRs | 3,014, in 118 repos |
+| …with a TESTS_PASS claim | **828** (27%), in 83 repos |
+| …of which only a ticked template box | 131 |
+| …usable under the 5-per-repo cap | 267 (249 free text) |
+
+**The baseline is not thin. It is contaminated.** Two problems:
+1. **Templates.** 191 claims are the same line repeated across PRs of one
+   repository (13 such lines), e.g. a pre-filled "Build + unit tests passed
+   locally; full gates run in CI." in 72 PRs, or a ticked "All unit and
+   integration tests pass locally" box in 69. A template line is not the
+   author's own claim.
+2. **Undisclosed agents.** A random sample of free-text "human" claims reads
+   like agent output ("Three focused store tests passed using an isolated
+   Vitest config…", "30 relevant tests passed on Windows/Python 3.12.7,
+   including…"). Agents used from a developer's own account leave no
+   signature once the footer is removed. One repository has 78 claims in 95
+   human-account PRs.
+
+**Proposed fix, to be decided:** make the main human baseline the *same
+repositories before coding agents were common* (PRs created before
+2025-01-01), and keep the contemporaneous human-account set as a secondary
+comparison labelled "human accounts, may include undisclosed agent use".
+Template lines (the same claim line in ≥3 PRs of a repository) are excluded
+on both sides. Cost: recently created repositories have no pre-2025 history,
+so fewer repositories qualify. To be measured next.
+
+### 12:33 · Pre-2025 baseline: too small as designed; a style shift instead
+
+Same 197 repositories, GitHub search for PRs created 2023-01-01..2024-12-31
+(first 100 hits per repository). Template lines (same first claim line in
+≥3 PRs of a repository) and unticked boxes removed. Raw:
+`data/feasibility/pre2025_claims.json`.
+
+- Only **30 of 197** repositories have any PR before 2025. Most agent PRs in
+  this sample live in repositories created in 2025–26.
+- Usable pre-2025 human claims: **10**, in 6 repositories. Not a baseline.
+
+**Same-repository comparison** (28 repositories with human PRs in both
+periods, same regex, same template filter):
+
+| Period | Human-account PRs | TESTS_PASS claims | Non-template |
+|---|---|---|---|
+| 2023–24 | 1,768 | 176 (10.0%) | 10 (0.6%) |
+| Oct–Dec 2026 | 1,032 | 206 (20.0%) | 178 (17.2%) |
+
+Before 2025, humans in these repositories said "tests pass" mostly by
+ticking a template box; free-text claims were rare. In late 2026, free-text
+claims from human accounts are ~30× more common, and a hand-read sample of
+20 reads like agent output (exact test counts, backticked commands,
+"focused tests", "negative control"). Pre-2025 claims read differently
+("But hopefully gets the build green", "unit tests passing").
+
+Regex precision, hand-read: pre-2025 8 of 10 are claims (2 are not:
+"hopefully gets the build green", "you can use the … branch to check");
+late-2026 sample 19–20 of 20.
+
+**Implication:** a contemporaneous "human" baseline in these repositories is
+substantially agent-written. The brief's same-repository human baseline
+needs a redesign; options in the next entry once decided.
+
+### 12:48 · Full audit of everything so far; corrected pilot numbers
+
+Every code file re-read line by line, every DEVLOG number recounted from
+`data/`, every pilot script moved into the repository.
+
+**Issues found**
+
+| # | Where | Issue | Effect | Fix |
+|---|---|---|---|---|
+| 1 | pilot CI read | check runs read from the first page only | 2 PRs had 100+ checks; a failure past 100 would be missed | `receipts/ci.py` reads every page (`Client.rest_pages`) |
+| 2 | pilot `verdict()` | a still-running check counted as passed | 1 PR (feasibility), 2 (pinning) | `ci_state` returns `ci_pending` |
+| 3 | `feasibility.py` date loop | windows reached Oct 6 | 7 Devin PRs outside the 60 days | dropped in the re-check |
+| 4 | claim regex | unticked to-do boxes matched | 6 PRs had no other claim; 9 were pinned on a to-do line | dropped / re-pinned on the first real claim |
+| 5 | `github.py` | burst (secondary) limit waited for the *hourly* reset | a run could stall up to an hour | reset time used only when the hourly quota is used up |
+| 6 | `github.py` | GraphQL `RATE_LIMITED` (HTTP 200, error in body) not retried | PRs silently skipped in a long run | retried |
+| 7 | `github.py` | garbled or truncated JSON raised a raw error | a run could crash | retried as a network error |
+| 8 | `github.py` | no pagination helper | how #1 happened | `rest_pages` (follows pages, honours `total_count`) |
+| 9 | `timing.py` | GitHub lists at most 250 commits per PR | a partial list could pin the wrong commit | raises if fewer commits listed than `totalCount`; caught a real PR with 505 commits in the re-check |
+
+Also: the four pilot scripts that produced today's numbers lived outside the
+repository. They are now in `pilot/`, unchanged apart from import paths and a
+docstring listing their known issues, and excluded from ruff so they stay
+byte-for-byte comparable. `feasibility.py` moved to `pilot/feasibility.py`.
+
+**Audit**
+- ruff clean on the whole repository, mypy `--strict` clean (8 files),
+  **82 tests pass**, no network in tests.
+- Mutation testing: **25 of 25** planted bugs caught (the 13 earlier ones plus
+  hourly-reset wait, garbled JSON, GraphQL rate limit, pagination stopping on
+  a full page, `total_count` ignored, partial commit list accepted, running
+  check counted as passed, pending status counted as passed, status `error`
+  not a failure, skipped check blocking a pass, approval-gated not
+  separated, statuses dropped). Every file byte-identical after restore.
+- All DEVLOG numbers before this entry recount exactly from the saved data.
+
+**Corrected re-check** (`pilot/recheck.py`, `data/feasibility/recheck.jsonl`;
+CI re-read on both commits at the same moment)
+
+| | Pilot (00:33) | Corrected |
+|---|---|---|
+| PRs | 197 | 184 (7 outside the window, 6 to-do only) |
+| Pinned | 180 | 170 |
+| – pinned to an earlier commit | 59 (33%) | 57 (34%) |
+| Not pinnable | 17 | 13 (6 force-pushed, 7 commit within 2 min) |
+| Fetch error | 0 | 1 (PR with 505 commits, guard #9) |
+| Passing at the head, failing on the pinned commit | 10 | 10 (the same 10 PRs) |
+
+The findings hold: one claim in three describes an earlier commit, and the
+same 10 PRs pass now but failed on the commit the claim describes (most on
+checks other than the tests claimed; see 00:33 and the hand-read in the
+post review).
+
+---
+
 ## Next
 
-1. **Human baseline size (risk check).** Count how often human-authored PRs
-   in the same repositories make a TESTS_PASS claim. If it is rare, the
-   baseline for this claim type is thin and must be reported as such.
+1. **Human baseline: decide the pre-2025 design** (12:20 entry) and measure
+   how many repositories have pre-2025 human PRs with TESTS_PASS claims.
 2. **Fix 2: test-check filter.** Only checks that run tests can contradict a
    TESTS_PASS claim.
 3. **Fix 3: claim scope.** Broad vs scoped claims; unchecked task-list items

@@ -7,6 +7,15 @@ the check runs and commit statuses on the PR's head commit.
 
 Usage: python feasibility.py [per_agent_target]
 Writes data/feasibility/<agent>.jsonl and prints a summary.
+
+PILOT, FROZEN. Produced DEVLOG 2026-12-08 00:19. Kept unchanged so that
+entry can be reproduced; superseded by receipts/. Known issues (DEVLOG audit):
+- the date loop can reach before Oct 9 (7 Devin PRs did);
+- check runs read from the first page only (2 PRs had 100+);
+- verdict() counts a still-running check as passed;
+- the claim regex matches unticked to-do boxes and explanatory sentences;
+- no retry on dropped connections.
+Run from the repository root: python pilot/feasibility.py 100
 """
 
 from __future__ import annotations
@@ -24,7 +33,7 @@ from pathlib import Path
 
 GH = r"C:\Program Files\GitHub CLI\gh.exe"
 API = "https://api.github.com"
-OUT = Path(__file__).parent / "data" / "feasibility"
+OUT = Path(__file__).resolve().parent.parent / "data" / "feasibility"
 
 AGENTS = {
     "copilot": "author:app/copilot-swe-agent",

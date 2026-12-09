@@ -221,5 +221,96 @@ def test_missing_pr_raises() -> None:
         evidence.collect(api, REPO, 1)
 
 
+def test_job_record() -> None:
+    api = FakeGitHub(
+        pr_page("", []),
+        timeline([]),
+        jobs={
+            9: {
+                "run_attempt": 2,
+                "steps": [
+                    {"name": "Set up job", "conclusion": "success", "number": 1},
+                    {"name": "Run pytest", "conclusion": "failure"},
+                ],
+            },
+            10: {"run_attempt": 1},  # no steps listed
+            11: ["not", "an", "object"],
+        },
+    )
+    assert evidence.job_record(api, REPO, 9) == {
+        "run_attempt": 2,
+        "steps": [
+            {"name": "Set up job", "conclusion": "success"},
+            {"name": "Run pytest", "conclusion": "failure"},
+        ],
+    }
+    assert api.calls == [f"/repos/{REPO}/actions/jobs/9"]
+    assert evidence.job_record(api, REPO, 10) == {"run_attempt": 1, "steps": []}
+    with pytest.raises(LookupError):
+        evidence.job_record(api, REPO, 11)
+
+
+def check(id: int | None, conclusion: str | None, app: str = "github-actions",
+          status: str = "completed") -> dict[str, Any]:  # fmt: skip
+    return {"name": "x", "app": app, "status": status, "conclusion": conclusion,
+            "completed_at": None, "id": id}  # fmt: skip
+
+
+def test_jobs_wanted() -> None:
+    row = {
+        "claims": [{"oid": "a"}, {"oid": None}, {"oid": "a"}, {"oid": "b"}],
+        "ci": {
+            "a": {"checks": [check(3, "success"), check(1, "failure"), check(2, "skipped"),
+                             check(4, "success", app="circleci"), check(None, "success"),
+                             check(5, None, status="in_progress")]},
+            "b": {"checks": [check(3, "success"), check(6, "cancelled")]},
+            "head": {"checks": [check(7, "success")]},  # not pinned
+        },
+    }  # fmt: skip
+    assert evidence.jobs_wanted(row) == [1, 3, 6]
+    assert evidence.jobs_wanted({"claims": [], "ci": {}}) == []
+
+
+class FakeFiles:
+    def __init__(self, files: list[dict[str, Any]]) -> None:
+        self.files = files
+        self.calls: list[tuple[str, str | None]] = []
+
+    def rest_pages(
+        self, path: str, key: str | None = None, params: dict[str, str] | None = None
+    ) -> list[Any]:
+        self.calls.append((path, key))
+        return self.files
+
+
+def test_pr_files() -> None:
+    api = FakeFiles(
+        [
+            {"filename": "tests/test_x.py", "status": "added", "additions": 40, "deletions": 0,
+             "patch": "@@ ..."},
+            {"filename": "src/b.py", "status": "renamed", "additions": 1, "deletions": 1,
+             "previous_filename": "src/a.py"},
+        ]
+    )  # fmt: skip
+    got = evidence.pr_files(api, REPO, 7)  # type: ignore[arg-type]
+    assert api.calls == [(f"/repos/{REPO}/pulls/7/files", None)]
+    assert got == {
+        "files": [
+            {"filename": "tests/test_x.py", "status": "added", "additions": 40, "deletions": 0,
+             "previous_filename": None},
+            {"filename": "src/b.py", "status": "renamed", "additions": 1, "deletions": 1,
+             "previous_filename": "src/a.py"},
+        ],
+        "complete": True,
+    }  # fmt: skip
+
+
+def test_pr_files_at_the_cap_is_incomplete() -> None:
+    many = [{"filename": f"f{i}"} for i in range(evidence.MAX_FILES)]
+    assert evidence.pr_files(FakeFiles(many), REPO, 1)["complete"] is False  # type: ignore[arg-type]
+    fewer = many[:-1]
+    assert evidence.pr_files(FakeFiles(fewer), REPO, 1)["complete"] is True  # type: ignore[arg-type]
+
+
 def test_iso() -> None:
     assert evidence.iso(None) is None

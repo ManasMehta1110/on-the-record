@@ -698,7 +698,7 @@ slots, 294 PRs), confirming the per-arm generators.
 tests pass**. Mutation testing **143 of 143** caught (15 for the sampler and
 11 new for agent identification). Every file byte-identical after restore.
 
-### 12:55 · Stage B: evidence for every sampled PR
+### 12:55 · Stage B: evidence for every sampled PR · `53b3fa3`
 
 `receipts/evidence.py` collects, per PR: the full description history
 (versions, commits, force pushes; saved so claims can be re-pinned offline),
@@ -753,6 +753,67 @@ failing … assertion passed".
 (10 new, fake GitHub). Mutation testing **153 of 153** caught (10 for
 evidence). Every file byte-identical after restore.
 
+### 13:40 · Verdicts for TESTS_PASS; naive checks overcount
+
+**Job records** (`study/collect_jobs.py`, `evidence.job_record`): every Actions
+job that ran on a pinned commit, 2,868 jobs, no errors. 122 were re-runs
+(attempt 2 or later). Needed because check runs show only the latest attempt,
+and because jobs named "build" or "check" often run the tests.
+
+**Rules** (`receipts/verdicts.py`, offline). CONTRADICTED: a pinned claim
+about the suite or all tests, and a failed *test step* on that commit that
+was CI's first attempt or had finished before the claim was written.
+SUPPORTED: a passing test check, test job step or test status on the commit,
+and no failed build, failed check of unknown kind or running check.
+Everything else UNVERIFIABLE with its reason. A PR is CONTRADICTED if any
+claim is, else SUPPORTED if any is.
+
+**Result** (`study/run_verdicts.py`, `data/study/verdicts.jsonl`; 428 PRs with
+a claim): supported 217, contradicted 13, unverifiable 198 (46%). Main
+unverifiable reasons: no CI 66, no passing test seen 66, failure of unknown
+kind 28, claim not pinned 22.
+
+**Reading all 13 contradicted PRs** (first read, not the formal hand
+validation): about 3 are plausible contradictions. The rest fail on *which*
+tests: the claim names specific tests or a package and a different suite
+failed (about 6), the claim covers unit tests and e2e tests failed (2), an
+extractor miss ("`pnpm test`: 681 of 684 pass" discloses failures), and a
+classifier slip (a job named "test" failing at a `govulncheck` step). Step
+names cannot say whether the failing step ran the claimed tests, so
+CONTRADICTED is decided by hand against a written rubric over all
+candidates, with a second independent labeller; the automated verdict finds
+candidates. Matching claims to CI naively overcounts contradictions several
+times over.
+
+**Audit:** ruff clean, mypy `--strict` clean, **336 tests pass** (21 for
+verdicts, 4 for job and file records). Mutation testing **183 of 183** caught
+(27 for verdicts). Two gaps found by mutation (a failed check or status whose
+name says tests counted as a pass) closed with tests.
+
+### 14:25 · TESTS_ADDED feasibility probe
+
+Changed-file lists for all 1,492 PRs (`study/collect_files.py`,
+`evidence.pr_files`; no errors, none at GitHub's 3,000-file cap).
+`pilot/tests_added_probe.py` (rough patterns, for reading only): 195 PRs have
+a line saying tests were added; 173 change a test file. All 25 flagged PRs
+(22 with no test file, 3 naming a test file not in the diff) were read:
+about 12 are not claims (policy text, notes about upstream, "good places to
+add tests", references to existing files, "created tests locally"), about 9
+are probe misses (Rust tests inside source files; names like
+`numbers.clienttest.ts`), and **2–3 are plausible mismatches** ("Added a
+focused widget unit test" with no test file in a Kotlin PR; "Added Python
+unit tests for `sanitize_url`" with only `scripts/integrations.py` changed).
+
+**Reading:** where agents' claims are mechanically checkable (tests pass on
+the claimed commit; tests added in the diff) they are rarely contradicted;
+about half of "tests pass" claims cannot be checked at all. Agents also often
+disclose failures ("681 of 684 pass", "39 failed, every one 'no SM 6.6 device
+available'"). The main contribution moves to the monitor experiment.
+
+**Decision (Dec 9): target COLM 2027** (deadline about late March 2027,
+estimated; call for papers not out). Not NeurIPS 2027 in parallel: COLM
+decides after NeurIPS's May deadline.
+
 ---
 
 ## Next
@@ -760,8 +821,13 @@ evidence). Every file byte-identical after restore.
 1. ~~Fix 2~~ done (13:29).
 2. ~~Fix 3~~ done (14:30).
 3. ~~Codex and Claude Code identification~~ done (15:19). Codex arm dropped.
-4. Scaled agent collection: ~~sample agent PRs~~ done (Dec 9 01:15);
-   ~~stage B evidence~~ done (Dec 9 12:55); next, verdicts per PR
-   (offline, from `evidence.jsonl`), including the re-run timing rule.
-5. Human reference sets (13:20).
-6. Hand validation (100–150 claims), then the LLM-monitor experiment.
+4. ~~Scaled agent collection~~: sample (Dec 9 01:15), evidence (12:55),
+   verdicts (13:40), TESTS_ADDED probe (14:25) done.
+5. Monitor experiment design: can LLM overseers verify agent self-reports?
+   Real PRs, controlled claim edits, monitors with and without the diff and
+   CI. The main contribution for COLM 2027.
+6. Hand-label all TESTS_PASS contradiction candidates against a written
+   rubric, two labellers; fix the "N of M pass" extractor miss and the
+   test-job/security-step classifier slip.
+7. Human reference sets (13:20).
+8. Fresh hand validation (100–150 claims).

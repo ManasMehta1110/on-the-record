@@ -12,6 +12,9 @@ Per PR:
    read too so the effect of pinning can be measured. PRs without a claim
    get no CI reads.
 
+4. Afterwards (`job_record`, `jobs_wanted`): the job record of every Actions
+   job that ran on a pinned commit, for the run attempt and passing steps.
+
 This module collects evidence only. Verdicts are a separate offline step
 over the saved rows, so verdict rules can change without re-collecting.
 """
@@ -58,6 +61,60 @@ def ci_record(api: API, repo: str, sha: str) -> dict[str, Any]:
         "statuses": [asdict(s) for s in got.statuses],
         "failures": [asdict(f) for f in checks.failures(api, repo, got)],
     }
+
+
+def job_record(api: API, repo: str, job_id: int) -> dict[str, Any]:
+    """Run attempt and every step (name, conclusion) of one Actions job.
+
+    The attempt tells a first run from a re-run (check runs come back as the
+    latest attempt only); passing steps show whether a job ran tests.
+    """
+    job = api.rest(f"/repos/{repo}/actions/jobs/{job_id}")
+    if not isinstance(job, dict):
+        raise LookupError(f"job {job_id}: record is not an object")
+    steps = job.get("steps") or []
+    return {
+        "run_attempt": job.get("run_attempt"),
+        "steps": [{"name": s.get("name"), "conclusion": s.get("conclusion")} for s in steps],
+    }
+
+
+def jobs_wanted(row: dict[str, Any]) -> list[int]:
+    """Actions jobs that ran on a pinned commit of this evidence row."""
+    ids: set[int] = set()
+    for sha in {c["oid"] for c in row["claims"] if c["oid"]}:
+        for x in row["ci"][sha]["checks"]:
+            if (
+                x["app"] == checks.ACTIONS_APP
+                and x["status"] == "completed"
+                and x["conclusion"] != "skipped"
+                and x["id"] is not None
+            ):
+                ids.add(x["id"])
+    return sorted(ids)
+
+
+MAX_FILES = 3000  # GitHub lists at most 3,000 changed files per PR
+
+
+def pr_files(api: API, repo: str, number: int) -> dict[str, Any]:
+    """The files a PR changes (its diff against the base, at the head).
+
+    `complete` is False when the PR hits GitHub's 3,000-file cap, so an
+    absent file cannot be taken as unchanged.
+    """
+    rows = api.rest_pages(f"/repos/{repo}/pulls/{number}/files")
+    files = [
+        {
+            "filename": f["filename"],
+            "status": f.get("status"),
+            "additions": f.get("additions"),
+            "deletions": f.get("deletions"),
+            "previous_filename": f.get("previous_filename"),
+        }
+        for f in rows
+    ]
+    return {"files": files, "complete": len(files) < MAX_FILES}
 
 
 def collect(api: API, repo: str, number: int) -> dict[str, Any]:

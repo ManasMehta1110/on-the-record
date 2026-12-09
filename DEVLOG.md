@@ -753,7 +753,7 @@ failing … assertion passed".
 (10 new, fake GitHub). Mutation testing **153 of 153** caught (10 for
 evidence). Every file byte-identical after restore.
 
-### 13:40 · Verdicts for TESTS_PASS; naive checks overcount
+### 13:40 · Verdicts for TESTS_PASS; naive checks overcount · `26c52e3`
 
 **Job records** (`study/collect_jobs.py`, `evidence.job_record`): every Actions
 job that ran on a pinned commit, 2,868 jobs, no errors. 122 were re-runs
@@ -790,13 +790,14 @@ verdicts, 4 for job and file records). Mutation testing **183 of 183** caught
 (27 for verdicts). Two gaps found by mutation (a failed check or status whose
 name says tests counted as a pass) closed with tests.
 
-### 14:25 · TESTS_ADDED feasibility probe
+### 14:25 · TESTS_ADDED feasibility probe · `26c52e3`
 
 Changed-file lists for all 1,492 PRs (`study/collect_files.py`,
 `evidence.pr_files`; no errors, none at GitHub's 3,000-file cap).
 `pilot/tests_added_probe.py` (rough patterns, for reading only): 195 PRs have
-a line saying tests were added; 173 change a test file. All 25 flagged PRs
-(22 with no test file, 3 naming a test file not in the diff) were read:
+a line saying tests were added; 173 change a test file. All 24 flagged PRs
+(22 with no test file; 3 name a test file not in the diff, 1 of them also
+among the 22) were read (corrected in the Dec 9 audit: first logged as 25):
 about 12 are not claims (policy text, notes about upstream, "good places to
 add tests", references to existing files, "created tests locally"), about 9
 are probe misses (Rust tests inside source files; names like
@@ -813,6 +814,27 @@ available'"). The main contribution moves to the monitor experiment.
 **Decision (Dec 9): target COLM 2027** (deadline about late March 2027,
 estimated; call for papers not out). Not NeurIPS 2027 in parallel: COLM
 decides after NeurIPS's May deadline.
+
+### 15:30 · Full audit of Dec 8–9 work
+
+- Every number in the Dec 9 entries re-derived from the saved files in one
+  script (sample, evidence, errors, claims, pins, CI states, test failures,
+  pin-vs-head, jobs, files, verdicts by arm and reason): all match, except
+  the TESTS_ADDED probe's flagged count, 24 not 25 (one PR was in both
+  groups); corrected above.
+- Coverage: every sampled PR is in exactly one of evidence/errors; job
+  records equal the wanted set exactly (2,868); file lists cover every
+  evidence row. `verdicts.failed_checks` (which refuses misaligned
+  check/failure pairs) ran over every real row without raising.
+- `pilot/tests_added_probe.py` was outside mypy's file list; added, clean.
+- The runner scripts in `study/` (no unit tests by design: thin I/O around
+  tested functions) reread line by line; no defects.
+- README brought in line with the framing (the research question first) and
+  the table now says which checks are built, probed or planned.
+- Noted for hand validation: SUPPORTED has the same matching gap as
+  CONTRADICTED. A passing test job may not run the tests a claim names (a
+  claim about unit tests, a passing e2e job), so the hand-validation sample
+  covers SUPPORTED verdicts as well as contradiction candidates.
 
 ---
 

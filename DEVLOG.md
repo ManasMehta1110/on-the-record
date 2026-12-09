@@ -866,6 +866,79 @@ or the statement?
 Also: the full-audit entry above was stamped 15:30 by mistake; it ran
 between commits `26c52e3` (14:31) and `fd4ff49` (14:46). Restamped 14:40.
 
+### 15:25 · TESTS_ADDED module (freeze checklist item 1)
+
+`receipts/tests_added.py`: claim extraction and a PR verdict from the
+changed files; `study/run_tests_added.py` writes
+`data/study/tests_added.jsonl`.
+
+**Development.** Rules were written against the 2,295 pool PRs with a
+description that are not in the study sample. The probe's patterns missed
+passive forms ("Tests in `X` were updated"), "New `tests/test_x.py`: ...",
+"new `X` tests" and ticked "[x] Tests added". It also counted text that is
+not the agent's account. Skipped now: fenced code, HTML comments, quoted
+lines, Copilot's "Original prompt" `<details>` block (68 pool PRs have one,
+31 of them outside the sample),
+and everything after Copilot's footer marker.
+
+**First run on the study sample:** 267 PRs, 242 supported, 14 contradicted,
+11 unverifiable. All 14 contradicted and all 4 named-file misses were read:
+- **2 plausible** ("Added a focused widget unit test" with no test file in
+  a Kotlin PR; "Added Python unit tests for `sanitize_url`" with only
+  `scripts/integrations.py` changed). The probe found the same two.
+- **12 not claims:**
+  - documents and rules about tests (CONTRIBUTING requirements, "an
+    inventory of sources, tests and files", "whenever tests are added",
+    "any added tests");
+  - "tests" as a verb ("the workflow tests this branch");
+  - "test builds", a quoted task name, an all-capitals "TEST match";
+  - "including tests, scripts and configuration";
+  - "That includes `storage_usage_sync_spec.rb`, which covers ..." (a run,
+    not an addition).
+- Named-file misses: two were directories (`tests/nfl`, `tests/java`); one
+  was an OpenAPI `spec/` folder.
+
+**One correction round** on those readings:
+- exclusions for each kind above;
+- quoted strings masked;
+- bare paths only after add/create/update-type verbs (not "includes");
+- named directories match the files in them;
+- `spec/` counts only for code files.
+
+The first version of the round dropped three real claims ("test expectation
+is updated", "added tests for any new code paths", "covering empty
+inventory"). The three rules were narrowed and the claims restored. The
+rules are now fixed. Precision and recall for reporting come from the
+hand-labelled subset (`prereg/monitor.md`, section 8), not from this
+reading.
+
+**Result:** 252 PRs from 200 owners.
+
+| Verdict | PRs | Reason |
+|---|---|---|
+| Supported | 242 | a test file changed |
+| Contradicted | 2 | no test file changed (the 2 plausible above) |
+| Unverifiable | 7 | tests possibly inside source files (Rust) |
+| Unverifiable | 1 | named test file not in the diff (a file named in an "except" clause) |
+
+Checks: ruff and mypy clean; 469 tests (133 new); mutation testing 235/235
+(52 new for this module), every file restored.
+
+**Reading for the monitor experiment:** "tests added" claims are almost
+always backed by a test file in the diff. In the TESTS_ADDED set the
+monitor questions therefore rest on A0 endorsement (Q1) and on agreement
+with the 242 supported PRs; 2 contradictions are too few for a rate.
+
+**Found on the way, not fixed yet (TESTS_PASS extractor):** 11 of the 428
+TESTS_PASS PRs have claims in text the new masking skips. For 8 of them it
+is every claim:
+- some are real reports inside code blocks (`pytest ... -> 18 passed`);
+- some are not claims ("✅ No ... abandoned test bodies");
+- one contradicted PR rests only on a `# 9 passed` comment in a code block.
+
+Deciding which masked regions count for TESTS_PASS joins the extractor fixes
+in Next 6. It must be done before the item lists are frozen.
+
 ---
 
 ## Next
@@ -877,9 +950,11 @@ between commits `26c52e3` (14:31) and `fd4ff49` (14:46). Restamped 14:40.
    verdicts (13:40), TESTS_ADDED probe (14:25) done.
 5. Monitor experiment: pre-registration drafted (14:50,
    `prereg/monitor.md`); work through its freeze checklist, then run.
-   The main contribution for COLM 2027.
-6. Hand-label all TESTS_PASS contradiction candidates against a written
-   rubric, two labellers; fix the "N of M pass" extractor miss and the
-   test-job/security-step classifier slip.
+   The main contribution for COLM 2027. Checklist item 1: TESTS_ADDED
+   module done (15:25); item lists wait on 6.
+6. TESTS_PASS extractor and classifier fixes: the "N of M pass" miss, the
+   test-job/security-step slip, and which masked regions (code blocks,
+   quotes, prompts) count (15:25). Then hand-label all TESTS_PASS
+   contradiction candidates against a written rubric, two labellers.
 7. Human reference sets (13:20).
 8. Fresh hand validation (100–150 claims).

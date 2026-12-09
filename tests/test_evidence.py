@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -314,3 +315,53 @@ def test_pr_files_at_the_cap_is_incomplete() -> None:
 
 def test_iso() -> None:
     assert evidence.iso(None) is None
+
+
+def _collected() -> tuple[FakeGitHub, dict[str, Any]]:
+    body = f"## Summary\nFix.\n\n{CLAIM}"
+    api = FakeGitHub(
+        pr_page(body, [{"editedAt": "2026-11-20T12:30:00Z", "diff": body},
+                       {"editedAt": "2026-11-20T12:00:00Z", "diff": "## Summary\nFix."}]),
+        timeline([commit("a", "2026-11-20T12:10:00Z"), commit("b", "2026-11-20T14:00:00Z")]),
+        runs={"a": [run("test (3.12)", "failure", 7)], "b": [run("test (3.12)", "success", 8)]},
+        jobs={7: {"steps": [{"name": "Run pytest", "conclusion": "failure"}]}},
+    )  # fmt: skip
+    row = evidence.collect(api, REPO, 5)
+    # As stored and read back: JSON turns tuples into lists.
+    return api, {"url": "u", **json.loads(json.dumps(row))}
+
+
+def test_history_record_round_trip() -> None:
+    api, _ = _collected()
+    h = timing.fetch_history(api, "octo", "app", 5)
+    assert evidence.history_from_record(evidence.history_record(h)) == h
+
+
+def test_refresh_with_unchanged_rules_changes_nothing() -> None:
+    _, row = _collected()
+    assert evidence.refresh(row) == row
+
+
+def test_refresh_reclassifies_failures_from_saved_steps() -> None:
+    _, row = _collected()
+    row["ci"]["a"]["failures"][0]["kind"] = "unknown"  # as an older classifier saw it
+    assert evidence.refresh(row)["ci"]["a"]["failures"][0]["kind"] == "test"
+
+
+def test_refresh_re_extracts_claims_from_the_saved_body() -> None:
+    _, row = _collected()
+    row["history"]["body"] = "## Summary\nFix.\n\n`pnpm test`: 681 of 684 pass."
+    got = evidence.refresh(row)
+    assert got["claims"] == []
+    assert got["ci"] == row["ci"]  # CI kept as collected
+
+
+def test_refresh_refuses_claims_without_saved_ci() -> None:
+    _, row = _collected()
+    row["ci"] = {}
+    with pytest.raises(LookupError):
+        evidence.refresh(row)
+    _, row = _collected()
+    del row["ci"]["b"]  # the head
+    with pytest.raises(LookupError):
+        evidence.refresh(row)

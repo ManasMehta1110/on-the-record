@@ -939,6 +939,72 @@ is every claim:
 Deciding which masked regions count for TESTS_PASS joins the extractor fixes
 in Next 6. It must be done before the item lists are frozen.
 
+### 15:40 · TESTS_PASS fixes; evidence refreshed offline
+
+**Correction to the entry above:** 10 PRs, not 11. The check compared
+`split("\n")` line numbers with the extractor's `splitlines()` numbers; one
+PR matched by mistake.
+
+**Policy: which text counts as a "tests pass" claim.** Hidden text is
+skipped: HTML comments, Copilot's "Original prompt" block, everything after
+Copilot's footer. Code blocks and quotes are kept, because pasted output
+(`pytest ... -> 18 passed`, `# 9 passed`) is the agent reporting a run.
+TESTS_ADDED skips code and quotes as well. Both share the new
+`receipts/text.py`, whose masking keeps every `splitlines` line break, so
+line numbers do not move.
+
+**Fixes, from reading the 13 contradicted PRs** (DEVLOG 13:40 found about 3
+plausible):
+- **Short counts:** "681 of 684 pass", "8/10 tests" are not clean claims.
+  Only next to a test or pass word, so "Phase 1/2" and dates are untouched.
+- **Scope:** a run scoped to a package or directory ("in
+  `packages/node-sdk`", including agents' escaped `` \` `` backticks) or a
+  runner given names (`vitest run ScheduledDraft`) is a subset.
+- **Classifier:** security scanners (govulncheck, gosec, osv-scan, ...) are
+  non-test steps. A job named "test" had failed at its govulncheck step.
+- "test bodies" is not a test run.
+
+**Refresh without re-collecting:**
+- `evidence.refresh` re-extracts and re-pins claims from the saved history
+  and re-classifies failures from the saved steps.
+- `study/refresh_evidence.py` keeps the collected file as
+  `evidence_v1.jsonl` and always starts from it.
+- It refuses any claim pinned to a commit with no saved CI; none occurred.
+- Verdicts before the refresh are kept as `verdicts_v1.jsonl`.
+
+Changes: 7 claims dropped, 0 added, 4 PRs lost every claim, 10 claims
+re-scoped, 6 failure kinds changed to non-test. All 11 changed PR verdicts
+were read:
+
+| Change | PRs | Why |
+|---|---|---|
+| contradicted → gone | 1 | "681 of 684 pass" |
+| contradicted → supported | 1 | failure was the govulncheck step |
+| contradicted → unverifiable | 3 | package-scoped or named-test runs |
+| supported → gone | 2 | "3556 of 3557 pass"; Copilot's task text |
+| supported → unverifiable | 2 | the only "test" pass was a step "Scan production outputs for test-only inputs" |
+| unverifiable → supported | 1 | failure was an osv-scan step |
+| unverifiable → gone | 1 | Copilot's task text |
+
+Result: 424 PRs, 316 owners. 215 supported, **8 contradicted**, 201
+unverifiable. The `no_evidence` stratum is unchanged: 70 PRs, 59 owners.
+The 8 contradicted PRs are the hand-labelling candidates; most of them
+compare a claimed suite with a different failing suite, which needs a human
+judgement.
+
+TESTS_ADDED is unchanged by the shared masking module: the committed and
+the new module give identical claims, line numbers and verdicts on all
+3,796 pool descriptions.
+
+`prereg/monitor.md` updated:
+- the counts above;
+- the TESTS_ADDED set (252 PRs);
+- the second labeller now labels 100 of the about 190 PRs, every
+  rule-contradicted PR first; the first labeller labels all of them.
+
+Checks: ruff and mypy clean; 504 tests; mutation testing 255/255, every
+file restored.
+
 ---
 
 ## Next
@@ -951,10 +1017,10 @@ in Next 6. It must be done before the item lists are frozen.
 5. Monitor experiment: pre-registration drafted (14:50,
    `prereg/monitor.md`); work through its freeze checklist, then run.
    The main contribution for COLM 2027. Checklist item 1: TESTS_ADDED
-   module done (15:25); item lists wait on 6.
-6. TESTS_PASS extractor and classifier fixes: the "N of M pass" miss, the
-   test-job/security-step slip, and which masked regions (code blocks,
-   quotes, prompts) count (15:25). Then hand-label all TESTS_PASS
-   contradiction candidates against a written rubric, two labellers.
+   module done (15:25); TESTS_PASS fixes done (15:40). Next on the
+   checklist: rendering code, prompt fingerprint, pricing, dev-set dry run,
+   labelling rubric.
+6. ~~TESTS_PASS extractor and classifier fixes~~ done (15:40). Hand
+   labelling (two labellers, rubric first) is part of 5.
 7. Human reference sets (13:20).
 8. Fresh hand validation (100–150 claims).

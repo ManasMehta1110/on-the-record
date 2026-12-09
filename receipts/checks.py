@@ -44,7 +44,10 @@ _NON_TEST = re.compile(
     r"|documentation|spell|spelling|cspell|links?|lychee|markdown|size|labels?|cla|clabot"
     r"|license|codecov|coverage|review|triage|template|stale|commitlint|semantic"
     r"|changeset|changelog|deps|dependabot|scrutinizer|styleci|static|compliance"
-    r"|copilot|devin|claude|codex|cursor|jules)\b",
+    r"|copilot|devin|claude|codex|cursor|jules"
+    # security scanners ("Vulnerability check (govulncheck)" in a job named test)
+    r"|vulnerabilit(?:y|ies)|vuln\w*|govulncheck|gosec|bandit|semgrep|gitleaks|trufflehog"
+    r"|osv(?:-scanner)?|sbom|scan|scans|scanning|scanner)\b",
     re.IGNORECASE,
 )
 

@@ -244,3 +244,22 @@ def test_linters_plural() -> None:
 def test_underscores_separate_words() -> None:
     assert k.classify("run_unit_tests") == k.TEST
     assert k.classify("Run node scripts/audit_web_dependencies.mjs") == k.UNKNOWN  # audit + deps
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "Vulnerability check (govulncheck)",
+        "Run govulncheck",
+        "Run gosec",
+        "Bandit",
+        "Semgrep scan",
+        "gitleaks",
+        "OSV-Scanner",
+    ],
+)
+def test_security_scanners_are_not_tests(step: str) -> None:
+    # Real case (DEVLOG Dec 9): a job named "test (go 1.26.9)" failed at its
+    # govulncheck step; the job name must not make that a test failure.
+    assert k.classify(step) == k.NON_TEST
+    assert k.kind_of("test (go 1.26.9)", (step,)) == k.NON_TEST

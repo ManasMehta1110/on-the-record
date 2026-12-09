@@ -42,7 +42,8 @@ CLAIMS = [
         c.ALL,
         c.CI,
     ),
-    ("- `yarn jest app/components/UI/Notification/List`: **7/7 pass**.", c.SUITE, c.UNSPECIFIED),
+    # a runner given a path runs that directory only (subset since Dec 9)
+    ("- `yarn jest app/components/UI/Notification/List`: **7/7 pass**.", c.SUBSET, c.UNSPECIFIED),
     ("Verified the test passes with a simulated 1.1 second stall.", c.SUBSET, c.UNSPECIFIED),
     # constructed
     ("Tests pass", c.ALL, c.UNSPECIFIED),
@@ -231,3 +232,68 @@ def test_extract_skips_table_header_only() -> None:
 def test_crlf_bodies() -> None:
     got = c.extract("Summary\r\n- All tests pass\r\n")
     assert [x.line for x in got] == [1]
+
+
+# Dec 9 fixes, from the study sample's contradicted PRs (real sentences,
+# shortened) and constructed boundary cases.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- `pnpm test`: 681 of 684 pass.",
+        "Tests: 10/12 passing",
+        "8 out of 10 tests pass",
+        "Passed: 1,456 of 1,459",
+        "✅ No stream-of-consciousness comments or abandoned test bodies",
+    ],
+)
+def test_short_counts_and_test_bodies_are_not_claims(text: str) -> None:
+    assert c.extract(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "8/8 tests pass",
+        "1,459 of 1,459 tests pass",
+        "Phase 1/2: all tests pass.",
+        "All tests pass in 3/3 runs.",
+        "Tests pass (12/09 run).",
+    ],
+)
+def test_full_counts_and_unrelated_fractions_stay_claims(text: str) -> None:
+    assert len(c.extract(text)) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "scope"),
+    [
+        ("`npm test` in `packages/node-sdk`: 1457 passed, 2 skipped.", c.SUBSET),
+        (r"- \`npm run test\` in \`packages/node-sdk\`: 1457 passed, 2 skipped.", c.SUBSET),
+        ("Jest for `src/hooks/timeline`: 664 tests pass.", c.SUBSET),
+        ("`pnpm exec vitest run ScheduledDraft DocList`: 2 passed", c.SUBSET),
+        ("Tests pass in CI/CD.", c.SUITE),
+        ("`vitest run` passes", c.SUITE),
+        ("Jest passes", c.SUITE),
+        ("All tests pass in 3/3 runs.", c.ALL),
+    ],
+)
+def test_scoped_runs(text: str, scope: str) -> None:
+    assert [x.scope for x in c.extract(text)] == [scope]
+
+
+def test_hidden_text_is_skipped_and_code_is_kept() -> None:
+    body = "\n".join(
+        [
+            "<!-- All tests pass -->",  # 0 hidden
+            "<details><summary>Original prompt</summary>",  # 1
+            "Make sure all tests pass. All tests pass.",  # 2 the task, hidden
+            "</details>",  # 3
+            "```",  # 4
+            "$ pytest -q  -> 18 passed",  # 5 pasted output: kept
+            "```",  # 6
+            "> All tests pass",  # 7 quoted: kept
+            "<!-- START COPILOT CODING AGENT SUFFIX -->",  # 8
+            "All tests pass",  # 9 footer: hidden
+        ]
+    )
+    assert [x.line for x in c.extract(body)] == [5, 7]

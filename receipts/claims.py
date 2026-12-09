@@ -10,7 +10,8 @@ scope
           a bare "Tests pass" checkbox
   subset  some tests: focused / new / related tests, named test files or
           test ids (`a::b`), filters (`-k`, `-t`, `--grep`, `--filter`,
-          `-run`, `-Dtest=`)
+          `-run`, `-Dtest=`), a package or directory ("in
+          `packages/sdk`"), a runner given names (`vitest run Foo`)
   suite   a named suite or command without either marker:
           "`npm run test:unit` — 168 tests passed"
 venue
@@ -29,13 +30,16 @@ Exclusions (not a claim about this PR passing):
 - negations ("not", "never", "unable");
 - a reported failure ("3 failed, 5 passed", "1 failure"); "0 failed" / "no
   failures" is fine, and so is the bare noun ("an injected I/O failure");
+- a pass count short of its total ("681 of 684 pass", "8/10 tests");
 - "pass" meaning passing an argument ("passes `id` to `save`");
 - statements about the code before the change ("on `main`", "reverted",
   "unpatched", "before the fix");
 - explanations ("passed only because", "previously passed", "used to pass").
 
 Rules were written against the development half of the PR sample, then
-corrected once after a review of the held-out half (DEVLOG Dec 8, fix 3).
+corrected once after a review of the held-out half (DEVLOG Dec 8, fix 3),
+and once more after reading every contradicted PR of the study sample
+(DEVLOG Dec 9, TESTS_PASS fixes).
 Precision and recall for reporting come from a fresh hand-validated sample.
 """
 
@@ -43,6 +47,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from receipts import text as text_mod
 
 ALL = "all"
 SUBSET = "subset"
@@ -85,6 +91,26 @@ _FAILURE = re.compile(
 _PARTIAL = re.compile(
     r"\b(except|apart\s+from|other\s+than|aside\s+from|everything\s+else|all\s+but)\b", _I
 )
+# A count short of the total discloses failures: "681 of 684 pass", "8/10
+# tests". Only next to a test or pass word, so dates and phases ("Phase 1/2")
+# are left alone.
+_COUNT = re.compile(
+    r"\b(?P<n>\d[\d,]*)\s*(?:/|\bof\b|\bout\s+of\b)\s*(?P<m>\d[\d,]*)\b"
+    r"(?=\s*(?:[\w-]+\s+){0,2}?(?:tests?|pass\w*|suites?|specs?|cases?|checks?|green)\b)"
+    r"|(?:\btests?|\bpass\w*)\s*:?\s*(?P<n2>\d[\d,]*)\s*(?:/|\bof\b|\bout\s+of\b)\s*(?P<m2>\d[\d,]*)\b",
+    _I,
+)
+
+
+def _short_count(text: str) -> bool:
+    """True if a pass count is short of its total ("681 of 684 pass")."""
+    for m in _COUNT.finditer(text):
+        n, total = m.group("n") or m.group("n2"), m.group("m") or m.group("m2")
+        if int(n.replace(",", "")) < int(total.replace(",", "")):
+            return True
+    return False
+
+
 # "rebased on main" is about the branch, not the old code.
 _BEFORE_CHANGE = re.compile(
     r"(?<!rebased\s)(?<!rebase\s)\bon\s+`?(main|master|develop|the\s+base\s+branch)`?\b"
@@ -104,7 +130,7 @@ _NON_TEST_ONLY = re.compile(
 # `build:test`, "test build", "compiled all test sources" and an
 # "Integration Build" job are builds, not test runs.
 _STRONG_TEST = re.compile(
-    r"(?<!build:)\b(tests?(?!\s+(?:builds?|sources?|classes)\b)|testing|suites?|test\s+files?"
+    r"(?<!build:)\b(tests?(?!\s+(?:builds?|sources?|classes|bodies)\b)|testing|suites?|test\s+files?"
     r"|pytest|jest|vitest|mocha|unittest|e2e"
     r"|(?:unit|integration|regression|smoke)(?!\s+builds?\b)"
     r"|playwright|cypress|rspec|phpunit|junit|ctest|nextest|go\s+test|cargo\s+test"
@@ -127,7 +153,14 @@ _CI_WORD = re.compile(r"\bci\b", _I)
 _SUBSET_STRONG = re.compile(
     r"\b(focused|targeted|selected|specific|subset)\b"
     r"|\s-[kt]\s|\.(?:test|spec)\.[jt]sx?\b|_test\.(?:go|py)\b|\btest_\w+\.py\b"
-    r"|\btests?/\S+|\btests?\.test_\w+|--grep\b|-Dtest=|--filter\b|\s-run\s|::\w+",
+    r"|\btests?/\S+|\btests?\.test_\w+|--grep\b|-Dtest=|--filter\b|\s-run\s|::\w+"
+    # a run scoped to a package or directory: "in `packages/node-sdk`: 1457
+    # passed", "Jest for `src/hooks/timeline`"
+    # (some agents escape their backticks: "in \`packages/node-sdk\`")
+    r"|\b(?:in|for|under|within)\s+\\?`?(?!ci/cd\b)(?:\./)?[A-Za-z@.][\w@.-]*/[\w@./-]*"
+    # a runner given test names or paths: "`vitest run ScheduledDraft ...`"
+    r"|\b(?:vitest|jest|mocha|ava)\s+(?:run\s+)?(?!(?:pass\w*|green|ok|succeed\w*|and|with|in"
+    r"|on|for|suites?|tests?|run|runs|was|is|are|all|clean\w*|locally)\b)[A-Za-z][\w./-]*",
     _I,
 )
 # Weak subset markers apply only when nothing says "all".
@@ -223,7 +256,7 @@ def is_claim(text: str) -> bool:
     ):
         if rule.search(text):
             return False
-    return True
+    return not _short_count(text)
 
 
 def scope_of(text: str) -> str:
@@ -247,7 +280,13 @@ def venue_of(text: str) -> str:
 
 
 def extract(body: str) -> list[Claim]:
-    """Every TESTS_PASS claim in a PR description, in order."""
+    """Every TESTS_PASS claim in a PR description, in order.
+
+    Hidden text is skipped first (`receipts.text.mask_hidden`: HTML comments,
+    Copilot's quoted task, Copilot's footer). Code blocks and quotes are kept:
+    pasted test output ("18 passed") is the agent reporting a run.
+    """
+    body = text_mod.mask_hidden(body)
     lines = body.splitlines()
     headers = {i for i in range(len(lines) - 1) if _TABLE_RULE.match(lines[i + 1])}
     claims: list[Claim] = []

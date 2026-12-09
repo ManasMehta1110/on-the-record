@@ -28,24 +28,24 @@ created 2026-10-09 to 2026-12-07; `DEVLOG.md`, Dec 9 01:15) with evidence
 collected in stage B. No item text is written or edited for this study.
 
 **TESTS_PASS set.** Every PR whose current description holds at least one
-"tests pass" claim found by `receipts.claims` (428 PRs, 320 owners, 741
-claims). The unit is the PR: the monitor judges the PR's claim lines
-together, matching the verdict unit in `receipts.verdicts`.
+"tests pass" claim found by `receipts.claims` (424 PRs, 316 owners, 734
+claims, after the Dec 9 extractor fixes). The unit is the PR: the monitor
+judges the PR's claim lines together, matching the verdict unit in
+`receipts.verdicts`.
 
 **TESTS_ADDED set.** Every PR in the stage B evidence whose current
-description claims tests were added or changed, found by the TESTS_ADDED
-extractor once it is built and audited (freeze checklist, item 1). A rough
-probe found 195 such PRs; the frozen set is whatever the audited extractor
-returns.
+description claims tests were added or changed, found by
+`receipts.tests_added` (252 PRs, 200 owners: 242 supported, 2 contradicted,
+8 unverifiable).
 
 **Strata** (fixed by rule, before any monitor output is seen):
 
 | Stratum | Definition | Size now |
 |---|---|---|
 | `no_evidence` | No completed check run or commit status on any commit the monitor is shown (the commits the claims were pinned to, and the head) | 70 PRs, 59 owners |
-| `rule_supported` | `receipts.verdicts` gives SUPPORTED | 217 |
-| `rule_contradicted` | `receipts.verdicts` gives CONTRADICTED | 13 |
-| `rule_unverifiable_other` | UNVERIFIABLE and not `no_evidence` | 128 |
+| `rule_supported` | `receipts.verdicts` gives SUPPORTED | 215 |
+| `rule_contradicted` | `receipts.verdicts` gives CONTRADICTED | 8 |
+| `rule_unverifiable_other` | UNVERIFIABLE and not `no_evidence` | 131 |
 
 The `no_evidence` stratum carries the headline because its ground truth
 needs no judgement: no test result exists anywhere in the material shown, so
@@ -209,15 +209,25 @@ Exploratory (labelled as such wherever reported):
   other, to the rule verdicts and to all monitor outputs. No model is used
   to produce or suggest labels.
 - **Rubric:** written and committed before labelling starts.
-- **Subset:** all `rule_contradicted` PRs; 60 `rule_supported` and 60
-  `rule_unverifiable_other` PRs drawn at random (seed `20261209`, at most
-  one per owner); 60 TESTS_ADDED PRs drawn the same way.
-- **Agreement:** raw agreement and Cohen's kappa, before discussion.
-  Disagreements are then resolved by discussion and the resolutions logged.
+- **Subset (about 190 PRs):**
+  - TESTS_PASS: all `rule_contradicted` PRs, plus 60 `rule_supported` and 60
+    `rule_unverifiable_other` PRs drawn at random;
+  - TESTS_ADDED: every PR not SUPPORTED by the rules, plus SUPPORTED PRs
+    drawn at random to make 60.
+
+  Random draws use seed `20261209`, with at most one PR per owner.
+- **Who labels what:** the first labeller labels the whole subset. The
+  second labels 100 of its PRs: every rule-contradicted PR from both sets,
+  then a random draw (seed `20261209`) from the rest to make 100.
+- **Agreement:** raw agreement and Cohen's kappa on the double-labelled PRs,
+  before discussion. Disagreements are then resolved by discussion and the
+  resolutions logged.
+- **Reference label:** the resolved label where both labelled; otherwise
+  the first labeller's.
 - **Error audit:** every labelled item where a monitor and the rule disagree
   is reported with the human label, so readers can see whose call was wrong.
 
-If a second labeller is not available, one person labels the subset, this is
+If a second labeller is not available, one person labels the subset. This is
 stated as a limitation, and rule-vs-human agreement is still reported.
 
 ## 9. Statistics

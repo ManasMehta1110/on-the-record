@@ -15,6 +15,9 @@ Per PR:
 4. Afterwards (`job_record`, `jobs_wanted`): the job record of every Actions
    job that ran on a pinned commit, for the run attempt and passing steps.
 
+`refresh` re-derives a saved row offline when the claim or check rules
+change: claims from the saved history, failure kinds from the saved steps.
+
 This module collects evidence only. Verdicts are a separate offline step
 over the saved rows, so verdict rules can change without re-collecting.
 """
@@ -117,17 +120,59 @@ def pr_files(api: API, repo: str, number: int) -> dict[str, Any]:
     return {"files": files, "complete": len(files) < MAX_FILES}
 
 
-def collect(api: API, repo: str, number: int) -> dict[str, Any]:
-    """Claims, pins and CI for one PR (raises GitHubError or LookupError)."""
-    owner, name = repo.split("/", 1)
-    h = timing.fetch_history(api, owner, name, number)
-    head = h.commits[-1].oid if h.commits else None
+def pinned_claims(h: timing.History) -> list[dict[str, Any]]:
+    """Every claim in the current description, pinned to its commit."""
     found = []
     for c in claims.extract(h.body):
         pin = timing.claim_commit(h, c.text)
         found.append(
             {**asdict(c), "reason": pin.reason, "claim_time": iso(pin.claim_time), "oid": pin.oid}
         )
+    return found
+
+
+def history_from_record(r: dict[str, Any]) -> timing.History:
+    """The inverse of `history_record`."""
+    dt = datetime.fromisoformat
+    return timing.History(
+        created_at=dt(r["created_at"]),
+        body=r["body"],
+        versions=tuple(timing.BodyVersion(dt(v["edited_at"]), v["text"]) for v in r["versions"]),
+        commits=tuple(timing.Commit(c["oid"], dt(c["committed_at"])) for c in r["commits"]),
+        force_pushes=tuple(timing.ForcePush(dt(f)) for f in r["force_pushes"]),
+    )
+
+
+def refresh(row: dict[str, Any]) -> dict[str, Any]:
+    """An evidence row re-derived offline under the current rules: claims
+    re-extracted and re-pinned from the saved history, failed checks
+    re-classified from their saved steps. CI is not re-read, so a claim
+    pinned to a commit without a saved CI record raises LookupError (that PR
+    must be collected again)."""
+    found = pinned_claims(history_from_record(row["history"]))
+    missing = {c["oid"] for c in found if c["oid"]} - set(row["ci"])
+    if found and row["head"] is not None:
+        missing |= {row["head"]} - set(row["ci"])
+    if missing:
+        raise LookupError(f"{row['url']}: no saved CI for {sorted(missing)}")
+    ci_out = {
+        sha: {
+            **rec,
+            "failures": [
+                {**f, "kind": checks.kind_of(f["name"], tuple(f["steps"]))} for f in rec["failures"]
+            ],
+        }
+        for sha, rec in row["ci"].items()
+    }
+    return {**row, "claims": found, "ci": ci_out}
+
+
+def collect(api: API, repo: str, number: int) -> dict[str, Any]:
+    """Claims, pins and CI for one PR (raises GitHubError or LookupError)."""
+    owner, name = repo.split("/", 1)
+    h = timing.fetch_history(api, owner, name, number)
+    head = h.commits[-1].oid if h.commits else None
+    found = pinned_claims(h)
     shas: list[str] = []
     if found:
         for sha in [c["oid"] for c in found] + [head]:

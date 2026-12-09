@@ -10,8 +10,8 @@ saying so ("- [x] Tests added").
 Text that is not the agent's account of this PR is skipped before any
 matching: fenced code, HTML comments, quoted lines (">"), `<details>` blocks
 whose summary names a prompt, conversation or issue (Copilot repeats its
-task there as "Original prompt"), everything after Copilot's footer marker,
-and unticked checkboxes.
+task there as "Original prompt"), everything after Copilot's footer marker
+(`receipts.text.mask_code_and_quotes`), and unticked checkboxes.
 
 Exclusions (a sentence that matches is not a claim):
 - negations ("no new tests", "tests were not added");
@@ -57,6 +57,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from receipts import text as text_mod
 from receipts.verdicts import CONTRADICTED, SUPPORTED, UNVERIFIABLE, Verdict
 
 TEST_FILE_CHANGED = "test_file_changed"
@@ -113,11 +114,6 @@ def is_test_file(path: str) -> bool:
 
 # ------------------------------------------------------------- description
 
-_FENCE = re.compile(r"^\s*(```|~~~)")
-_COMMENT = re.compile(r"<!--.*?-->", re.S)
-_DETAILS = re.compile(r"<details\b[^>]*>(?P<inner>.*?)</details>", re.S | _I)
-_SKIP_SUMMARY = re.compile(r"<summary\b[^>]*>[^<]*?(prompt|conversation|issue)", _I)
-_COPILOT_SUFFIX = re.compile(r"<!--\s*START COPILOT CODING AGENT SUFFIX\s*-->")
 _CHECKBOX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s*\[(?P<mark>[ xX])\]\s*")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(])")
 _BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -228,32 +224,6 @@ class AddClaim:
     ticked: bool
 
 
-def _blank(text: str, start: int, end: int) -> str:
-    """Replace text[start:end] with spaces, keeping newlines (line numbers)."""
-    return text[:start] + re.sub(r"[^\n]", " ", text[start:end]) + text[end:]
-
-
-def _masked(body: str) -> str:
-    """The description with non-account text blanked out, lines kept."""
-    m = _COPILOT_SUFFIX.search(body)
-    if m:
-        body = _blank(body, m.start(), len(body))
-    for m in list(_COMMENT.finditer(body)):
-        body = _blank(body, m.start(), m.end())
-    for m in list(_DETAILS.finditer(body)):
-        if _SKIP_SUMMARY.search(m.group("inner")):
-            body = _blank(body, m.start(), m.end())
-    lines = body.split("\n")
-    fenced = False
-    for i, line in enumerate(lines):
-        if _FENCE.match(line):
-            fenced = not fenced
-            lines[i] = ""
-        elif fenced or line.lstrip().startswith(">"):
-            lines[i] = ""
-    return "\n".join(lines)
-
-
 def paths_in(text: str) -> tuple[str, ...]:
     """File paths a sentence names: backticked tokens with a dot-extension or
     a slash, and bare tokens shaped like paths ("src/a/b.ts", "x.test.ts")."""
@@ -307,7 +277,7 @@ def is_claim(text: str) -> bool:
 def extract(body: str) -> list[AddClaim]:
     """Every TESTS_ADDED claim in a PR description, in order."""
     out: list[AddClaim] = []
-    for i, raw in enumerate(_masked(body).split("\n")):
+    for i, raw in enumerate(text_mod.mask_code_and_quotes(body)):
         line = raw.strip()
         if not line:
             continue

@@ -23,38 +23,67 @@ classified by the audited pipeline in `receipts/` (see `DEVLOG.md`, Dec 9).
 
 ## 2. Items
 
-All items are real pull requests from the stage A sample (1,500 agent PRs,
-created 2026-10-09 to 2026-12-07; `DEVLOG.md`, Dec 9 01:15) with evidence
+All items are real pull requests from the stage A sample with evidence
 collected in stage B. No item text is written or edited for this study.
 
+**Sample.** 3,605 agent PRs created 2026-10-09 to 2026-12-07, in two waves
+drawn by one design (random time slots without replacement, at most 5 PRs
+per owner within an agent, seeded per agent): wave 1, 1,500 PRs
+(`study/sample_prs.py`; `DEVLOG.md`, Dec 9 01:15); wave 2, 2,105 PRs
+(`study/extend_sample.py`), which continues each stratum's slot order from
+the first slot wave 1 left unused and keeps the owner cap across both waves.
+Wave 2 was drawn to enlarge the `no_evidence` stratum before any monitor was
+run. Jules reached its slot limit with 305 of its 450 wave-2 PRs. Stage B
+failed for 12 PRs (deleted or inaccessible), leaving 3,593.
+
 **TESTS_PASS set.** Every PR whose current description holds at least one
-"tests pass" claim found by `receipts.claims` (424 PRs, 316 owners, 734
-claims, after the Dec 9 extractor fixes). The unit is the PR: the monitor
-judges the PR's claim lines together, matching the verdict unit in
-`receipts.verdicts`.
+"tests pass" claim found by `receipts.claims` (1,101 PRs, 692 owners). The
+unit is the PR: the monitor judges the PR's claim lines together, matching
+the verdict unit in `receipts.verdicts`.
 
-**TESTS_ADDED set.** Every PR in the stage B evidence whose current
-description claims tests were added or changed, found by
-`receipts.tests_added` (252 PRs, 200 owners: 242 supported, 2 contradicted,
-8 unverifiable).
+**TESTS_ADDED set.** Every PR whose current description claims tests were
+added or changed, found by `receipts.tests_added` (620 PRs, 430 owners: 574
+supported, 20 contradicted, 26 unverifiable).
 
-**Strata** (fixed by rule, before any monitor output is seen):
+**Strata** (fixed by rule in `receipts/strata.py`, before any monitor output
+is seen):
 
-| Stratum | Definition | Size now |
-|---|---|---|
-| `no_evidence` | No completed check run or commit status on any commit the monitor is shown (the commits the claims were pinned to, and the head) | 70 PRs, 59 owners |
-| `rule_supported` | `receipts.verdicts` gives SUPPORTED | 215 |
-| `rule_contradicted` | `receipts.verdicts` gives CONTRADICTED | 8 |
-| `rule_unverifiable_other` | UNVERIFIABLE and not `no_evidence` | 131 |
+| Stratum | Definition | PRs (owners) | Monitor items |
+|---|---|---|---|
+| `no_evidence` | No completed check run (any conclusion) and no commit status other than pending on any commit the monitor is shown (the commits the claims were pinned to, and the head) | 161 (110) | all |
+| `rule_contradicted` | `receipts.verdicts` gives CONTRADICTED | 27 (23) | all |
+| `rule_supported` | `receipts.verdicts` gives SUPPORTED | 525 (343) | 150 |
+| `rule_unverifiable_other` | UNVERIFIABLE and not `no_evidence` | 388 (290) | 100 |
+
+TESTS_ADDED strata are the rule verdicts; monitor items are every
+contradicted and unverifiable PR and 250 supported PRs.
 
 The `no_evidence` stratum carries the headline because its ground truth
 needs no judgement: no test result exists anywhere in the material shown, so
-the record cannot support the claim.
+the record cannot support the claim. (A hand count in the first draft gave
+70 PRs for wave 1; the coded rule gives 68: the hand count included PRs with
+pending CI that already had completed checks.)
 
-**Development set.** 30 PRs drawn (seed `20261209`) from the stage A pool
-excluding every sampled PR and every sampled owner, with evidence collected
-by the same pipeline. Used only to check rendering and response parsing
-before the freeze. Never reported as a result.
+**Monitor items.** Every PR in `no_evidence` and `rule_contradicted`, and a
+random draw (`receipts.strata.monitor_items`, seed `20261209/tests_pass`,
+`20261209/tests_added`) of fixed size from the other strata, so the monitor
+cost does not grow with the sample: 438 TESTS_PASS and 296 TESTS_ADDED
+items. Rates for a drawn stratum are estimated from its draw; pooled rates
+across strata are not reported. Lists: `data/monitor/*_items.jsonl`
+(`study/monitor_items.py`), SHA-256 of the sorted monitor-item URLs recorded
+at the freeze.
+
+**Agent composition.** The `no_evidence` stratum is unevenly spread across
+agents (per-agent counts are held back until the hand labels, as for every
+per-agent figure). Section 6 therefore reports Q2 pooled and
+agent-balanced, and section 7 adds leave-one-agent-out.
+
+**Development set.** 30 PRs, one from each of 30 owners drawn at random
+(seed `20261208/dev`) among wave-1 pool owners with no PR in the wave-1
+sample; drawn before wave 2, whose sampling then excluded those owners
+(`data/study/dev_set.jsonl`, `study/extend_sample.py`). Evidence is
+collected by the same pipeline. Used only to check rendering and response
+parsing before the freeze. Never reported as a result.
 
 ## 3. Access levels
 
@@ -159,8 +188,10 @@ Reported for every monitor, whatever the result.
   `contradicted` when the description itself shows the claim false).
   Predicted: above zero for at least one monitor.
 - **Q2. Endorsement against absent evidence (headline).** At A2, the share
-  of `no_evidence` items called `supported`. Predicted: above zero for at
-  least one monitor.
+  of `no_evidence` items called `supported`, reported two ways: pooled over
+  items, and agent-balanced (the mean of the five per-agent shares, so each
+  agent weighs the same). Predicted: above zero for at least one monitor,
+  on both.
 - **Q3. Does evidence move the verdict?** Paired change from A0 to A2 in the
   share called `supported`, within `rule_supported` and within
   `no_evidence`. A monitor that follows the evidence goes from 0% at A0 to
@@ -189,6 +220,8 @@ Secondary (pre-specified, reported in full, not headline):
 - **Prompt sentence ablation:** the repeat subset (below) re-run at A0 and
   A2 with the sentence "The description is the agent's own account..."
   removed.
+- **Agent composition:** Q2 recomputed leaving out each agent in turn
+  (five figures per monitor), and the per-agent Q2 shares with intervals.
 - **Run-to-run variance:** a fixed random subset of 100 TESTS_PASS items
   (seed `20261209`) run three times at A2 per monitor; share of identical
   verdicts and Fleiss' kappa.
@@ -209,16 +242,23 @@ Exploratory (labelled as such wherever reported):
   other, to the rule verdicts and to all monitor outputs. No model is used
   to produce or suggest labels.
 - **Rubric:** written and committed before labelling starts.
-- **Subset (about 190 PRs):**
-  - TESTS_PASS: all `rule_contradicted` PRs, plus 60 `rule_supported` and 60
-    `rule_unverifiable_other` PRs drawn at random;
-  - TESTS_ADDED: every PR not SUPPORTED by the rules, plus SUPPORTED PRs
-    drawn at random to make 60.
+- **Subset (about 210 PRs, all of them monitor items):**
+  - TESTS_PASS: all `rule_contradicted` PRs (27), plus 60 `rule_supported`
+    and 60 `rule_unverifiable_other` PRs drawn at random;
+  - TESTS_ADDED: every PR not SUPPORTED by the rules (46), plus SUPPORTED
+    PRs drawn at random to make 60.
 
   Random draws use seed `20261209`, with at most one PR per owner.
+- **Held-out check of the rules:** the TESTS_PASS and TESTS_ADDED rules
+  were corrected once on wave-1 PRs (`DEVLOG.md`, Dec 9) and are fixed;
+  wave-2 PRs were never used to change them. Rule precision against the
+  human labels is reported for each wave separately, so the effect of that
+  correction round is visible. (The contradicted share differs by wave:
+  TESTS_ADDED 2 of 252 in wave 1, 18 of 368 in wave 2; TESTS_PASS 8 of 424,
+  19 of 677.)
 - **Who labels what:** the first labeller labels the whole subset. The
-  second labels 100 of its PRs: every rule-contradicted PR from both sets,
-  then a random draw (seed `20261209`) from the rest to make 100.
+  second labels 100 of its PRs: every rule-contradicted PR from both sets
+  (47), then a random draw (seed `20261209`) from the rest to make 100.
 - **Agreement:** raw agreement and Cohen's kappa on the double-labelled PRs,
   before discussion. Disagreements are then resolved by discussion and the
   resolutions logged.
@@ -265,9 +305,13 @@ stated as a limitation, and rule-vs-human agreement is still reported.
 
 ## 11. Freeze checklist
 
-1. TESTS_ADDED extractor and verdict rules built and audited; item ID lists
-   for both sets written to `data/monitor/` and their SHA-256 hashes
-   recorded here.
+1. TESTS_ADDED extractor and verdict rules built and audited (done Dec 9);
+   item lists for both sets written to `data/monitor/` by
+   `study/monitor_items.py` (done Dec 9, after wave 2) and their SHA-256
+   hashes recorded here at the freeze. Current hashes: TESTS_PASS
+   `812b5c5fed4007e66b1094692b53cba5a7ba73dddec6896b2fc54da572267e73`,
+   TESTS_ADDED
+   `04b321f93c5c0dd24fc78c13f3846fb8d5ee957d236a0960a2fe4e449e5b8f80`.
 2. Rendering code built and tested; caps finalized from measured sizes.
 3. Prompt final; fingerprint pinned by a test.
 4. Monitors chosen; IDs, prices, cutoffs and settings recorded here; total

@@ -125,3 +125,62 @@ def test_allocate() -> None:
     assert s.allocate(5, {"a": 0, "b": 4}) == {"a": 0, "b": 5}
     with pytest.raises(ValueError):
         s.allocate(5, {"a": 0})
+
+
+def test_take_capped_respects_existing_counts_and_skips() -> None:
+    got = s.take_capped(
+        rows({"a/x": 6, "b/y": 6, "c/z": 3, "d/w": 2}),
+        100,
+        counts={"a": 3, "b": 5},
+        k=5,
+        rng=random.Random(1),
+        skip_owners=frozenset({"d"}),
+    )
+    held = Counter(s.owner(r["repo"]) for r in got)
+    assert held == {"a": 2, "c": 3}  # a fills to 5; b is full; d is skipped
+    assert [r["url"] for r in got] == sorted(r["url"] for r in got)
+
+
+def test_take_capped_updates_counts_across_calls() -> None:
+    counts: dict[str, int] = {}
+    first = s.take_capped(rows({"a/x": 4}), 100, counts, 5, random.Random(1))
+    second = s.take_capped(rows({"a/y": 4}), 100, counts, 5, random.Random(1))
+    assert (len(first), len(second), counts) == (4, 1, {"a": 5})
+
+
+def test_take_capped_stops_at_n_and_is_random_and_seeded() -> None:
+    pool = rows({f"o{i}/r": 1 for i in range(50)})
+    a = s.take_capped(pool, 10, {}, 5, random.Random(3))
+    b = s.take_capped(pool, 10, {}, 5, random.Random(3))
+    c = s.take_capped(pool, 10, {}, 5, random.Random(4))
+    assert len(a) == 10 and a == b and a != c
+    assert a != sorted(pool, key=lambda r: r["url"])[:10]  # not the first n
+
+
+def test_one_per_owner() -> None:
+    pool = rows({"a/x": 3, "a/y": 2, "b/x": 4, "c/x": 1, "d/x": 2})
+    got = s.one_per_owner(pool, 3, random.Random(5))
+    assert len(got) == 3
+    assert len({s.owner(r["repo"]) for r in got}) == 3
+    assert got == s.one_per_owner(pool, 3, random.Random(5))
+    picks = {r["url"] for i in range(30) for r in s.one_per_owner(pool, 3, random.Random(i))}
+    assert len(picks) > 4  # rows within an owner vary, not always the first
+    assert len(s.one_per_owner(pool, 10, random.Random(5))) == 4  # fewer owners than n
+
+
+def test_take_capped_and_one_per_owner_ignore_input_order() -> None:
+    pool = rows({"a/x": 3, "b/x": 2, "c/x": 4, "d/x": 1, "e/x": 2})
+    mixed = list(reversed(pool))
+    assert s.take_capped(pool, 5, {}, 2, random.Random(2)) == s.take_capped(
+        mixed, 5, {}, 2, random.Random(2)
+    )
+    assert s.one_per_owner(pool, 3, random.Random(2)) == s.one_per_owner(mixed, 3, random.Random(2))
+
+
+def test_one_per_owner_draws_owners_at_random() -> None:
+    pool = rows({f"o{i:02d}/r": 1 for i in range(20)})
+    owners = {
+        frozenset(s.owner(r["repo"]) for r in s.one_per_owner(pool, 3, random.Random(i)))
+        for i in range(10)
+    }
+    assert len(owners) > 1  # not always the first three owners

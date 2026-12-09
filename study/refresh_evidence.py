@@ -1,9 +1,11 @@
 """Re-derive data/study/evidence.jsonl offline under the current claim and
 check rules (receipts.evidence.refresh). No network.
 
-The first run keeps the collected file as evidence_v1.jsonl; later runs
-always start from that copy, so the result never depends on how many times
-this ran. Prints what changed: claims dropped or added, PRs that lost or
+evidence_v1.jsonl keeps every row as collected: the first run copies the
+whole file there, and each later run first adds the rows collected since
+(rows in evidence.jsonl with no copy there; every refreshed row has one).
+The refresh always starts from those copies, so the result never depends on
+how many times this ran. Prints what changed: claims dropped or added, PRs that lost or
 gained all claims, and failure kinds that changed.
 
 Run from the repository root: python study/refresh_evidence.py
@@ -36,6 +38,14 @@ def main() -> None:
     if not ORIGINAL.exists():
         shutil.copyfile(CURRENT, ORIGINAL)
     rows = read_jsonl(ORIGINAL)
+    kept = {r["url"] for r in rows}
+    added = [r for r in read_jsonl(CURRENT) if r["url"] not in kept]
+    if added:
+        with ORIGINAL.open("a", encoding="utf-8") as fh:
+            for r in added:
+                fh.write(json.dumps(r) + "\n")
+        rows += added
+    print(f"collected copies {len(rows)} ({len(added)} new)")
     out = [evidence.refresh(r) for r in rows]
 
     changes: Counter[str] = Counter()

@@ -81,6 +81,32 @@ def stratum_of(query: str) -> str:
     return "bot" if query.startswith("author:") else "footer"
 
 
+def confirmed_row(
+    it: dict[str, Any], arm: str, stratum: str, lo: datetime
+) -> tuple[dict[str, Any] | None, str]:
+    """A search hit as a pool row, or (None, reason) when it is not this
+    stratum's agent ("not_confirmed") or comes from a mirror ("mirror")."""
+    login, body = it["user"]["login"], it.get("body") or ""
+    repo = it["repository_url"].split("/repos/")[1]
+    if agents.identify(login, body) != arm or (stratum == "footer" and login in agents.BOT_LOGINS):
+        return None, "not_confirmed"
+    if s.is_mirror(repo):
+        return None, "mirror"
+    row = {
+        "arm": arm,
+        "stratum": stratum,
+        "url": it["html_url"],
+        "repo": repo,
+        "number": it["number"],
+        "login": login,
+        "author_type": it["user"]["type"],
+        "created_at": it["created_at"],
+        "slot": iso(lo),
+        "body": body,
+    }
+    return row, ""
+
+
 def collect(
     search: Search,
     arm: str,
@@ -112,30 +138,11 @@ def collect(
         log["full_slots"] += res["total_count"] > 100
         for it in res["items"]:
             log["hits_seen"] += 1
-            login, body = it["user"]["login"], it.get("body") or ""
-            repo = it["repository_url"].split("/repos/")[1]
-            if agents.identify(login, body) != arm or (
-                stratum == "footer" and login in agents.BOT_LOGINS
-            ):
-                log["not_confirmed"] += 1
+            row, why = confirmed_row(it, arm, stratum, lo)
+            if row is None:
+                log[why] += 1
                 continue
-            if s.is_mirror(repo):
-                log["mirror"] += 1
-                continue
-            pool.append(
-                {
-                    "arm": arm,
-                    "stratum": stratum,
-                    "url": it["html_url"],
-                    "repo": repo,
-                    "number": it["number"],
-                    "login": login,
-                    "author_type": it["user"]["type"],
-                    "created_at": it["created_at"],
-                    "slot": iso(lo),
-                    "body": body,
-                }
-            )
+            pool.append(row)
         capped = len(s.cap_per_owner(pool, s.PER_OWNER, random.Random(0)))
         if capped >= want or log["slots"] >= MAX_SLOTS:
             break

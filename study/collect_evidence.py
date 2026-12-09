@@ -7,7 +7,9 @@ No verdicts here (see receipts/evidence.py).
 
 Resumable: PRs already in evidence.jsonl are skipped. A PR that fails
 (deleted repository, PR not found, more than 250 commits, API errors after
-retries) is logged to evidence_errors.jsonl and retried on the next run.
+retries) is logged to evidence_errors.jsonl and not retried, so a later run
+(such as one for the wave-2 sample) leaves earlier results unchanged; delete
+its line there to retry it.
 Any other exception stops the run, so unexpected API shapes get fixed, not
 skipped.
 
@@ -53,8 +55,10 @@ def parse_limit(argv: list[str]) -> int | None:
 def main(argv: list[str]) -> None:
     limit = parse_limit(argv)
     done = {r["url"] for r in read_jsonl(OUT)}
-    todo = [r for r in read_jsonl(SAMPLE) if r["url"] not in done][:limit]
-    print(f"already done {len(done)}, to do {len(todo)}", flush=True)
+    failed = {r["url"] for r in read_jsonl(ERRORS)} - done
+    skip = done | failed
+    todo = [r for r in read_jsonl(SAMPLE) if r["url"] not in skip][:limit]
+    print(f"already done {len(done)}, failed before {len(failed)}, to do {len(todo)}", flush=True)
     api = Client()
     tally: Counter[str] = Counter()
     with OUT.open("a", encoding="utf-8") as out, ERRORS.open("a", encoding="utf-8") as err:

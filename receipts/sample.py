@@ -88,6 +88,43 @@ def draw(rows: list[dict[str, Any]], n: int, rng: random.Random) -> list[dict[st
     return sorted(rng.sample(ordered, n), key=lambda r: r["url"])
 
 
+def take_capped(
+    rows: list[dict[str, Any]],
+    n: int,
+    counts: dict[str, int],
+    k: int,
+    rng: random.Random,
+    skip_owners: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
+    """Up to n rows taken in random order, skipping owners in `skip_owners`
+    and owners that already hold k rows. `counts` (rows held per owner) is
+    updated in place, so successive calls share one cap. Output sorted by URL.
+    """
+    order = sorted(rows, key=lambda r: r["url"])
+    rng.shuffle(order)
+    out: list[dict[str, Any]] = []
+    for r in order:
+        if len(out) >= n:
+            break
+        o = owner(r["repo"])
+        if o in skip_owners or counts.get(o, 0) >= k:
+            continue
+        counts[o] = counts.get(o, 0) + 1
+        out.append(r)
+    return sorted(out, key=lambda r: r["url"])
+
+
+def one_per_owner(rows: list[dict[str, Any]], n: int, rng: random.Random) -> list[dict[str, Any]]:
+    """n owners drawn at random, one random row from each (all owners if
+    fewer). Output sorted by URL."""
+    by_owner: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in sorted(rows, key=lambda r: r["url"]):
+        by_owner[owner(r["repo"])].append(r)
+    names = sorted(by_owner)
+    chosen = names if len(names) <= n else rng.sample(names, n)
+    return sorted((rng.choice(by_owner[o]) for o in chosen), key=lambda r: r["url"])
+
+
 def allocate(n: int, totals: dict[str, int]) -> dict[str, int]:
     """Split n across strata in proportion to their totals (largest remainder)."""
     whole = sum(totals.values())

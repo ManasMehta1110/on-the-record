@@ -1005,6 +1005,115 @@ the new module give identical claims, line numbers and verdicts on all
 Checks: ruff and mypy clean; 504 tests; mutation testing 255/255, every
 file restored.
 
+### 20:15 · Sample wave 2: `no_evidence` 68 → 161 PRs
+
+The headline stratum of the monitor experiment (`no_evidence`, 68 PRs from
+57 owners under the coded rule) was too small for a tight interval. The
+sample was enlarged under the same design before any monitor was run.
+
+**Design** (`study/extend_sample.py`):
+
+1. **Development set first:** 30 PRs, one each from 30 owners drawn at
+   random (seed `20261208/dev`) among wave-1 pool owners with no sampled PR.
+   Wave 2 excludes those owners. Saved to `data/study/dev_set.jsonl`.
+2. **Target:** 450 new PRs per agent, split across strata like wave 1.
+3. **Leftovers first.** Wave-1 pool PRs that were not drawn come from the
+   same random slots, so they are used before any new slot.
+4. **Then fresh slots.** Each stratum's slot order is the wave-1 seeded
+   shuffle, replayed exactly. Wave 2 continues from the first unused slot,
+   at most 400 new slots per stratum.
+   - The replay is checked before any search: every wave-1 pool PR lies in
+     the first slots the replay gives. It matched for all 7 strata.
+5. **Owner cap across both waves:** at most 5 PRs per owner within an
+   agent, with wave-1 PRs counted first. Rows are taken in a seeded random
+   order (`sample.take_capped`).
+
+New in `receipts/sample.py`: `take_capped`, `one_per_owner`.
+`study/sample_prs.py`: hit confirmation moved into `confirmed_row`, shared
+with wave 2. `study/__init__.py` added, so study scripts can import each
+other.
+
+**Result:**
+
+| Stratum | Target | From leftovers | From new slots | New slots searched |
+|---|---|---|---|---|
+| Copilot bot | 378 | 34 | 344 | 80 |
+| Copilot footer | 72 | 72 | 0 | 0 |
+| Devin | 450 | 148 | 302 | 73 |
+| Cursor | 450 | 145 | 305 | 107 |
+| Jules | 450 | 149 | 156 | 400 (limit) |
+| Claude Code bot | 369 | 100 | 269 | 133 |
+| Claude Code footer | 81 | 42 | 39 | 13 |
+
+- **Size:** 2,105 new PRs, 806 searches, no slot over the 100-hit page.
+- **Jules short:** 305 of its 450. It hit the slot limit, because its PRs
+  come from few owners and the owner cap binds.
+- **Combined sample:** 3,605 PRs from 1,959 owners. Checked: no
+  duplicates, at most 5 per owner within an agent, no development-set
+  owner.
+- **Wave-1 files kept:** `sample_wave1.jsonl`, `verdicts_wave1.jsonl`,
+  `tests_added_wave1.jsonl`.
+
+**Stage B.**
+- **Evidence:** collected for 2,101 PRs. 4 failed, so 12 failures in all
+  and 3,593 with evidence.
+- **Changed files:** collected for every PR.
+- **CI jobs:** 4,570 job records, no errors.
+- **`collect_evidence.py` no longer retries logged failures,** so a later
+  run cannot change earlier results.
+- **`refresh_evidence.py` keeps rows collected after the first refresh.**
+  Before, it rebuilt evidence.jsonl only from evidence_v1.jsonl, so a
+  refresh would have dropped them.
+- **Wave 1 unchanged:** 0 of 424 TESTS_PASS and 0 of 252 TESTS_ADDED
+  verdicts differ.
+
+**Strata in code** (`receipts/strata.py`, `study/monitor_items.py`).
+- **Rule:** `no_evidence` = no completed check run (any conclusion) and no
+  non-pending status on any commit shown.
+- **Correction:** the pre-registration draft gave 70 for wave 1 from a hand
+  count that included PRs with pending CI and some completed checks. The
+  coded rule gives 68.
+
+| | Wave 1 | Wave 2 | Total |
+|---|---|---|---|
+| PRs with a TESTS_PASS claim | 424 | 677 | 1,101 (692 owners) |
+| `no_evidence` | 68 | 93 | 161 (110 owners) |
+| `rule_contradicted` | 8 | 19 | 27 |
+| TESTS_ADDED PRs | 252 | 368 | 620 |
+| TESTS_ADDED contradicted | 2 | 18 | 20 |
+
+**The contradicted share is higher in wave 2,** most clearly for
+TESTS_ADDED (0.8% vs 4.9%). Both rule sets were corrected once on wave-1
+PRs (15:25, 15:40), so the wave-1 shares are optimistic. Wave 2 is held
+out from the rules: they stay fixed, and precision comes from the hand
+labels, reported per wave.
+
+**Monitor items, sized to keep cost flat:**
+- **TESTS_PASS:** every `no_evidence` and `rule_contradicted` PR, plus a
+  seeded random 150 `rule_supported` and 100 `rule_unverifiable_other`. 438
+  items.
+- **TESTS_ADDED:** every contradicted and unverifiable PR plus 250
+  supported. 296 items.
+- **Fingerprints:** SHA-256 of the sorted lists recorded in the
+  pre-registration.
+
+`prereg/monitor.md` updated:
+- sample definition (two waves), counts, the strata table, monitor items;
+- development-set seed corrected to the one used;
+- Q2 reported pooled and agent-balanced, since `no_evidence` is unevenly
+  spread across agents;
+- leave-one-agent-out and per-agent Q2 added to the secondary analyses;
+- labelling subset now about 210 PRs, drawn from monitor items;
+- rule precision reported per wave.
+
+**Checks:**
+- ruff and mypy clean; 516 tests.
+- Mutation testing on `sample` (25/25) and `strata` (8/8), every file
+  restored. Two survivors were fixed with new tests: input-order
+  independence, and random owner choice in `one_per_owner`. A test
+  where only one stratum was drawn was replaced.
+- Item lists reproduce: same hashes on a second run.
+
 ---
 
 ## Next
@@ -1017,7 +1126,8 @@ file restored.
 5. Monitor experiment: pre-registration drafted (14:50,
    `prereg/monitor.md`); work through its freeze checklist, then run.
    The main contribution for COLM 2027. Checklist item 1: TESTS_ADDED
-   module done (15:25); TESTS_PASS fixes done (15:40). Next on the
+   module done (15:25); TESTS_PASS fixes done (15:40); sample wave 2 and
+   item lists done (20:15; hashes recorded again at the freeze). Next on the
    checklist: rendering code, prompt fingerprint, pricing, dev-set dry run,
    labelling rubric.
 6. ~~TESTS_PASS extractor and classifier fixes~~ done (15:40). Hand

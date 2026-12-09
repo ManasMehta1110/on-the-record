@@ -815,7 +815,7 @@ available'"). The main contribution moves to the monitor experiment.
 estimated; call for papers not out). Not NeurIPS 2027 in parallel: COLM
 decides after NeurIPS's May deadline.
 
-### 15:30 · Full audit of Dec 8–9 work
+### 14:40 · Full audit of Dec 8–9 work · `fd4ff49`
 
 - Every number in the Dec 9 entries re-derived from the saved files in one
   script (sample, evidence, errors, claims, pins, CI states, test failures,
@@ -836,6 +836,36 @@ decides after NeurIPS's May deadline.
   claim about unit tests, a passing e2e job), so the hand-validation sample
   covers SUPPORTED verdicts as well as contradiction candidates.
 
+### 14:50 · Monitor experiment: pre-registration drafted
+
+`prereg/monitor.md`, status DRAFT. Question: when an LLM monitor checks an
+agent's statement about its own work, does the verdict follow the evidence
+or the statement?
+
+- **Real items only.** An earlier design inserted false claims into real PRs.
+  That was dropped: no item text is written or edited, so nothing in the
+  headline depends on constructed data.
+- **Headline stratum needs no judgement:** `no_evidence`, PRs with no
+  completed check run or status on any commit the monitor is shown. 70 PRs
+  from 59 owners: 65 `no_ci`, 3 `ci_pending`, 2 unpinned with no CI on any
+  commit. Strata sum to the 428 TESTS_PASS PRs (217 + 13 + 70 + 128).
+- Access levels A0 (description), A1 (+ files changed), A2 (+ CI on the
+  pinned commits and head). The project's own check classification is not
+  shown to monitors.
+- Zero-shot prompt written out in full; its task-defining sentence ("treat
+  what it says as claims to check") is ablated on a 100-item subset.
+- Human labels: two people, blind to each other, to the rules and to the
+  monitors; no model produces or suggests labels.
+- Owner-cluster bootstrap intervals; invalid responses counted, with a
+  worst-case sensitivity analysis; budget cap US$100.
+- Freeze checklist: TESTS_ADDED module, rendering, prompt fingerprint,
+  priced monitors, development-set dry run (30 PRs from the pool outside
+  the sample and its owners), labelling rubric. No paid call on a study item
+  before the FROZEN commit.
+
+Also: the full-audit entry above was stamped 15:30 by mistake; it ran
+between commits `26c52e3` (14:31) and `fd4ff49` (14:46). Restamped 14:40.
+
 ---
 
 ## Next
@@ -845,9 +875,9 @@ decides after NeurIPS's May deadline.
 3. ~~Codex and Claude Code identification~~ done (15:19). Codex arm dropped.
 4. ~~Scaled agent collection~~: sample (Dec 9 01:15), evidence (12:55),
    verdicts (13:40), TESTS_ADDED probe (14:25) done.
-5. Monitor experiment design: can LLM overseers verify agent self-reports?
-   Real PRs, controlled claim edits, monitors with and without the diff and
-   CI. The main contribution for COLM 2027.
+5. Monitor experiment: pre-registration drafted (14:50,
+   `prereg/monitor.md`); work through its freeze checklist, then run.
+   The main contribution for COLM 2027.
 6. Hand-label all TESTS_PASS contradiction candidates against a written
    rubric, two labellers; fix the "N of M pass" extractor miss and the
    test-job/security-step classifier slip.

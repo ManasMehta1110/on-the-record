@@ -113,6 +113,16 @@ Rendering (fixed in code; the rendered text of every call is saved):
   checks is **not** shown.
 - **Truncation:** every cut is marked in the text (`[truncated: N more
   characters]`), recorded per item, and reported.
+- **Source of each part** (`receipts/render.py`, `study/render_items.py`):
+  the description as collected in stage B, shown raw (HTML comments,
+  collapsed sections and agent footers included, as the API returns it);
+  file list from stage B; patches collected for the monitor items at the
+  same head commit (`study/collect_patches.py`; a file GitHub gives no
+  patch for is shown as `[no patch available]`); CI and job records from
+  stage B. A PR with no commits is shown as such at A2.
+- **Inaccessible PRs:** an item whose patches cannot be collected (PR or
+  repository gone) is left out of every level and listed. On Dec 9: 1 of
+  734 items (a `rule_supported` TESTS_PASS PR).
 
 These caps are draft values; they may be changed only before the freeze,
 from the measured size distribution on the full item set.

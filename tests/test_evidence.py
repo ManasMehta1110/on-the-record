@@ -365,3 +365,51 @@ def test_refresh_refuses_claims_without_saved_ci() -> None:
     del row["ci"]["b"]  # the head
     with pytest.raises(LookupError):
         evidence.refresh(row)
+
+
+class FakePatches:
+    def __init__(self, head: str, base: str = "main") -> None:
+        self.head, self.base = head, base
+        self.calls: list[str] = []
+        self.files = [{"filename": "a.py", "patch": "@@ -1 +1 @@"}, {"filename": "logo.png"}]
+
+    def rest(self, path: str, params: dict[str, str] | None = None) -> Any:
+        self.calls.append(path)
+        if "/compare/" in path:
+            return {"files": self.files[:1]}
+        return {"head": {"sha": self.head}, "base": {"ref": self.base}}
+
+    def rest_pages(
+        self, path: str, key: str | None = None, params: dict[str, str] | None = None
+    ) -> list[Any]:
+        self.calls.append(path)
+        return self.files
+
+
+def test_pr_patches_from_the_pull_while_head_unchanged() -> None:
+    api = FakePatches("abc")
+    got = evidence.pr_patches(api, REPO, 7, "abc")  # type: ignore[arg-type]
+    assert api.calls == [f"/repos/{REPO}/pulls/7", f"/repos/{REPO}/pulls/7/files"]
+    assert got == {
+        "head": "abc",
+        "source": "pull",
+        "files": [
+            {"filename": "a.py", "patch": "@@ -1 +1 @@"},
+            {"filename": "logo.png", "patch": None},
+        ],
+    }
+
+
+def test_pr_patches_compare_at_the_evidence_head_after_a_push() -> None:
+    api = FakePatches("later", base="release/1.x")
+    got = evidence.pr_patches(api, REPO, 7, "abc")  # type: ignore[arg-type]
+    assert api.calls == [f"/repos/{REPO}/pulls/7", f"/repos/{REPO}/compare/release%2F1.x...abc"]
+    assert got["source"] == "compare" and got["head"] == "abc"
+    assert got["files"] == [{"filename": "a.py", "patch": "@@ -1 +1 @@"}]
+
+
+def test_pr_patches_without_a_head_makes_no_call() -> None:
+    api = FakePatches("abc")
+    got = evidence.pr_patches(api, REPO, 7, None)  # type: ignore[arg-type]
+    assert got == {"head": None, "source": "none", "files": []}
+    assert api.calls == []

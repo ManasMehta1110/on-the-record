@@ -24,6 +24,7 @@ over the saved rows, so verdict rules can change without re-collecting.
 
 from __future__ import annotations
 
+import urllib.parse
 from dataclasses import asdict
 from datetime import datetime
 from typing import Any, Protocol
@@ -118,6 +119,30 @@ def pr_files(api: API, repo: str, number: int) -> dict[str, Any]:
         for f in rows
     ]
     return {"files": files, "complete": len(files) < MAX_FILES}
+
+
+def pr_patches(api: API, repo: str, number: int, head: str | None) -> dict[str, Any]:
+    """Each changed file's patch at commit `head`, the head the evidence was
+    collected at, so the patches match the CI shown with them.
+
+    While the PR's head is still `head`, from the PR's file list ("pull");
+    after a later push, from the three-dot comparison of the base branch
+    with `head`, the same diff a PR shows ("compare"; at most 300 files).
+    `patch` is None where GitHub gives none (binary or very large files).
+    A PR whose evidence has no head (no commits) has no patches ("none").
+    """
+    if head is None:
+        return {"head": None, "source": "none", "files": []}
+    pr = api.rest(f"/repos/{repo}/pulls/{number}")
+    if pr["head"]["sha"] == head:
+        rows = api.rest_pages(f"/repos/{repo}/pulls/{number}/files")
+        source = "pull"
+    else:
+        base = urllib.parse.quote(pr["base"]["ref"], safe="")
+        rows = api.rest(f"/repos/{repo}/compare/{base}...{head}")["files"]
+        source = "compare"
+    files = [{"filename": f["filename"], "patch": f.get("patch")} for f in rows]
+    return {"head": head, "source": source, "files": files}
 
 
 def pinned_claims(h: timing.History) -> list[dict[str, Any]]:

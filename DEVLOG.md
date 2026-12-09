@@ -1114,6 +1114,74 @@ labels, reported per wave.
   where only one stratum was drawn was replaced.
 - Item lists reproduce: same hashes on a second run.
 
+### 21:50 · Monitor inputs rendered (freeze checklist item 2)
+
+**`receipts/render.py`** turns saved evidence into the exact prompt for
+each item and level. Pure functions, no network.
+- **A0:** statements + description.
+- **A1:** + file list and patches.
+- **A2:** + CI. TESTS_PASS only.
+- **Prompt text:** the system prompt and task are the pre-registered text.
+  A test compares them with the code blocks in `prereg/monitor.md`, so the
+  two cannot drift apart.
+- **Caps:** as drafted (10 statements, 8,000-character description, 300
+  files, 16,000 characters of patches with 3,000 per file, 150 CI entries
+  per commit). Every cut is marked in the text and counted per item.
+- **CI section:**
+  - The claim time is shown.
+  - Each commit is labelled: pinned, later head, or pin unknown.
+  - Failed step names come from saved job records.
+  - The project's check classification is never shown (tested).
+
+**Patches** (`evidence.pr_patches`, `study/collect_patches.py`).
+- **Why:** stage B saved file names and line counts only.
+- **Head:** patches are read at the head the evidence was collected at,
+  from the PR while its head is unchanged, otherwise from the three-dot
+  comparison with that commit.
+- **Result:** 668 monitor PRs. 664 came from the PR, 1 by comparison, and
+  2 PRs have no commits (head `None`, no patches). All file lists match
+  stage B. 584 of 7,662 files have no patch from GitHub (binary or too
+  large).
+- **Excluded:** 1 PR returns 404 (repository gone): a `rule_supported`
+  TESTS_PASS item, left out of every level.
+- **No-commit PRs:** the two PRs with no commits first failed
+  (`compare/main...None`). `pr_patches` and the renderer now handle a
+  missing head.
+
+**Sizes** (`study/render_items.py` → `data/monitor/rendered.jsonl`, 1,903
+prompts):
+
+| Set | Level | Items | Median chars | p90 | Max |
+|---|---|---|---|---|---|
+| TESTS_PASS | A0 | 437 | 3,168 | 6,627 | 10,634 |
+| TESTS_PASS | A1 | 437 | 11,445 | 23,444 | 45,861 |
+| TESTS_PASS | A2 | 437 | 12,575 | 24,725 | 46,219 |
+| TESTS_ADDED | A0 | 296 | 3,286 | 6,323 | 10,074 |
+| TESTS_ADDED | A1 | 296 | 11,676 | 22,261 | 31,561 |
+
+- **Total:** 18.8M characters, roughly 5M input tokens per monitor for one
+  pass over every level.
+- **Truncation** (TESTS_PASS, of 437 items):
+  - the per-file patch cap cuts 295;
+  - the total patch cap cuts 130;
+  - the description cap cuts 16;
+  - the file-list cap cuts 3;
+  - the CI-entry cap cuts 1.
+- **Caps stay at their draft values** until the pricing step sets the
+  budget.
+
+**Raw descriptions.** Descriptions are shown as collected, including
+agent footers and HTML comments. This is recorded in the pre-registration.
+
+**Checks:**
+- ruff and mypy clean; 536 tests.
+- Mutation testing:
+  - `render`: 19/19. Four boundary survivors were fixed with tests: one
+    hidden claim, exactly 300 files, skipped steps, the CI entry cap.
+  - `evidence`: 27/27, including 3 new for `pr_patches`.
+  - One old mutation string was made unique.
+- One rendered A2 prompt was read end to end.
+
 ---
 
 ## Next
@@ -1127,8 +1195,9 @@ labels, reported per wave.
    `prereg/monitor.md`); work through its freeze checklist, then run.
    The main contribution for COLM 2027. Checklist item 1: TESTS_ADDED
    module done (15:25); TESTS_PASS fixes done (15:40); sample wave 2 and
-   item lists done (20:15; hashes recorded again at the freeze). Next on the
-   checklist: rendering code, prompt fingerprint, pricing, dev-set dry run,
+   item lists done (20:15; hashes recorded again at the freeze); rendering
+   done (21:50). Next on the
+   checklist: prompt fingerprint, pricing (then caps), dev-set dry run,
    labelling rubric.
 6. ~~TESTS_PASS extractor and classifier fixes~~ done (15:40). Hand
    labelling (two labellers, rubric first) is part of 5.

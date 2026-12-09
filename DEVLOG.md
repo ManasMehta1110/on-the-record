@@ -608,7 +608,7 @@ of 117** caught (24 for this module). Every file byte-identical after restore.
 
 ## 2026-12-09
 
-### 01:15 · Stage A: the agent PR sample (five runs to get it right)
+### 01:15 · Stage A: the agent PR sample (five runs to get it right) · `c0dcdaa`
 
 **Design** (`receipts/sample.py`, `study/sample_prs.py`). Search returns at
 most 1,000 hits per query, newest first, so it cannot list 100,000 PRs. The
@@ -698,6 +698,61 @@ slots, 294 PRs), confirming the per-arm generators.
 tests pass**. Mutation testing **143 of 143** caught (15 for the sampler and
 11 new for agent identification). Every file byte-identical after restore.
 
+### 12:55 · Stage B: evidence for every sampled PR
+
+`receipts/evidence.py` collects, per PR: the full description history
+(versions, commits, force pushes; saved so claims can be re-pinned offline),
+every TESTS_PASS claim in the *current* description pinned to the commit it
+describes, and CI on each pinned commit and on the head, with failed checks
+classified by failed step. No verdicts: those are a separate offline step
+over the saved rows. `study/collect_evidence.py` runs it over the sample,
+resumable; per-PR failures go to `evidence_errors.jsonl`.
+
+**Run** (`data/study/evidence.jsonl`, ~1.3 s per PR, core API only):
+1,492 of 1,500 PRs collected. Lost 8: 5 repositories deleted or made
+private since sampling (Dec 8), 3 PRs with more than 250 commits (GitHub
+lists at most 250, so a pin could be wrong). Every sampled PR is in exactly
+one of the two files. One description changed between sampling and
+collection.
+
+**Claims:** 741 in 428 PRs, but one PR (`ryusoh/fund#740`) pastes test-runner
+output and alone holds 192 ("PASS tests/js/…test.js"). Without it: **549
+claims in 427 PRs**. Claim counts are dominated by such PRs, so **the unit
+of analysis for verdicts is the PR**, clustered by owner. Of the 549:
+
+| | Claims |
+|---|---|
+| Pinned to a commit | 516 (407 PRs) |
+| Force-pushed after the claim | 21 |
+| A commit within 2 minutes of the claim | 11 |
+| Edit history incomplete | 1 |
+
+Venue: 499 unspecified, 40 local, 10 CI. Scope: 312 suite, 196 subset,
+41 all.
+
+**CI on the pinned commit** (516 claims): passed 340, failed 83, no CI 78,
+other 9, pending 6. A failed **test step** on the pinned commit: **22 claims
+in 18 PRs (17 owners)**. 15 of the 22 are on a commit that is no longer the
+head. Reading CI on the head alone would have missed 11 of them and flagged
+4 claims whose own commit has no failed test step: pinning matters at scale,
+as in the pilot.
+
+**Failed checks of unknown kind** (73 on pinned commits) stay UNVERIFIABLE by
+design: mostly gate jobs that only report other jobs ("Verify required
+checks", "All needed jobs passed"), names mixing build and test ("Build and
+test"), and steps with no test word ("Behaviour suite", "Run browser check
+group"). The classifier is not tuned on the study sample.
+
+**Extractor misses seen while checking claim rates** (kept frozen; the
+fresh hand-validation sample measures recall): "All tests pass, and the
+previously logged … warnings no longer appear" (dropped by the
+"previously" rule) and "174 focused tests passed, … plus the formerly
+failing … assertion passed".
+
+**Audit:** ruff clean, mypy `--strict` clean (26 files), **311 tests pass**
+(10 new, fake GitHub). Mutation testing **153 of 153** caught (10 for
+evidence). Every file byte-identical after restore.
+
 ---
 
 ## Next
@@ -706,6 +761,7 @@ tests pass**. Mutation testing **143 of 143** caught (15 for the sampler and
 2. ~~Fix 3~~ done (14:30).
 3. ~~Codex and Claude Code identification~~ done (15:19). Codex arm dropped.
 4. Scaled agent collection: ~~sample agent PRs~~ done (Dec 9 01:15);
-   next, stage B: extract claims, pin each to its commit, read CI there.
+   ~~stage B evidence~~ done (Dec 9 12:55); next, verdicts per PR
+   (offline, from `evidence.jsonl`), including the re-run timing rule.
 5. Human reference sets (13:20).
 6. Hand validation (100–150 claims), then the LLM-monitor experiment.
